@@ -15,6 +15,7 @@ import {
   type GameLogEntry,
 } from "../lib/game";
 import { enqueueProof } from "../lib/proofQueue";
+import { signGameResult, uuidToBytes32 } from "../lib/signing";
 
 export const gameRouter = router({
   // -----------------------------------------------------------------------
@@ -228,10 +229,14 @@ export const gameRouter = router({
 
       const status = isVictory ? "WON" : "LOST";
 
-      // 4. Update session
+      // 4. Update session and persist xp/won to MinesweeperSession
       await prisma.gameSession.update({
          where: { id: session.id },
          data: { status: "FINISHED" },
+      });
+      await prisma.minesweeperSession.update({
+        where: { sessionId: session.id },
+        data: { xp, isVictory },
       });
 
       // 5. Trigger async proof generation (non-blocking)
@@ -295,9 +300,77 @@ export const gameRouter = router({
         id: session.id,
         merkleRoot: session.minesweeperSession.merkleRoot,
         status: session.status,
-        xp: 0, 
+        xp: session.minesweeperSession.xp,
+        isVictory: session.minesweeperSession.isVictory,
         proofStatus,
         createdAt: session.createdAt,
+      };
+    }),
+
+  // -----------------------------------------------------------------------
+  // GET ONCHAIN PAYLOAD — Backend signs game result for on-chain settlement
+  // -----------------------------------------------------------------------
+  getOnchainPayload: publicProcedure
+    .input(
+      z.object({
+        gameId: z.string().uuid(),
+        playerAddress: z.string().regex(/^0x[0-9a-fA-F]{40}$/, "Invalid Ethereum address"),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const { gameId, playerAddress } = input;
+
+      const session = await prisma.gameSession.findUnique({
+        where: { id: gameId },
+        include: {
+          minesweeperSession: true,
+          proofs: {
+            include: { verificationJob: true },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+          },
+        },
+      });
+
+      if (!session || !session.minesweeperSession) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Game not found" });
+      }
+
+      if (session.status !== "FINISHED") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Game is not finished yet",
+        });
+      }
+
+      const latestProof = session.proofs[0];
+      const verificationStatus = latestProof?.verificationJob?.verificationStatus;
+
+      // Allow signing once proof is at least INCLUDED_IN_BLOCK (or FINALIZED/AGGREGATED)
+      const acceptedStatuses = ["INCLUDED_IN_BLOCK", "FINALIZED", "AGGREGATION_PENDING", "AGGREGATED"];
+      if (!verificationStatus || !acceptedStatuses.includes(verificationStatus)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "ZK proof has not been verified on-chain yet",
+        });
+      }
+
+      const { xp, isVictory } = session.minesweeperSession;
+      const gameIdBytes32 = uuidToBytes32(gameId);
+      const xpEarned = BigInt(xp);
+
+      const signature = await signGameResult({
+        gameIdBytes32,
+        playerAddress: playerAddress as `0x${string}`,
+        xpEarned,
+        won: isVictory,
+      });
+
+      return {
+        gameId: gameIdBytes32,
+        xpEarned: xp,
+        won: isVictory,
+        signature,
       };
     }),
 });

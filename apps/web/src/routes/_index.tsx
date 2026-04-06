@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { trpc, trpcClient, queryClient } from "@/utils/trpc";
 import GameBoard from "@/components/game-board";
 import GameStatus from "@/components/game-status";
+import PublishOnchain from "@/components/publish-onchain";
 import { Button } from "@minesweeper/ui/components/button";
 import type { Route } from "./+types/_index";
 
@@ -35,6 +36,7 @@ export default function Home() {
   const [xp, setXp] = useState(0);
   const [minePositions, setMinePositions] = useState<number[]>([]);
   const [proofStatus, setProofStatus] = useState<string | null>(null);
+  const [isVictoryFinal, setIsVictoryFinal] = useState(false);
 
   // --- tRPC Mutations ---
   const startGameMutation = useMutation({
@@ -49,6 +51,7 @@ export default function Home() {
       setXp(0);
       setMinePositions([]);
       setProofStatus(null);
+      setIsVictoryFinal(false);
     },
   });
 
@@ -90,6 +93,7 @@ export default function Home() {
     onSuccess: (data) => {
       setXp(data.xp);
       setProofStatus(data.proofStatus);
+      setIsVictoryFinal(data.isVictory);
     },
   });
 
@@ -116,10 +120,15 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameStatus]);
 
+  // Proof is considered "done" once it reaches one of these terminal statuses
+  const PROOF_TERMINAL = ["INCLUDED_IN_BLOCK", "FINALIZED", "AGGREGATED", "FAILED"];
+  const isProofDone = proofStatus !== null && PROOF_TERMINAL.includes(proofStatus);
+  const isProofVerified = proofStatus !== null && proofStatus !== "FAILED" && PROOF_TERMINAL.includes(proofStatus);
+
   // --- Poll for proof status ---
   const gameQuery = useQuery({
     ...trpc.game.getGame.queryOptions({ gameId: gameId ?? "" }),
-    enabled: !!gameId && proofStatus === "pending",
+    enabled: !!gameId && (gameStatus === "won" || gameStatus === "lost") && !isProofDone,
     refetchInterval: 5000,
   });
 
@@ -128,6 +137,7 @@ export default function Home() {
       setProofStatus(gameQuery.data.proofStatus);
       if (gameQuery.data.xp > 0) {
         setXp(gameQuery.data.xp);
+        setIsVictoryFinal(gameQuery.data.isVictory ?? false);
       }
     }
   }, [gameQuery.data, proofStatus]);
@@ -216,6 +226,15 @@ export default function Home() {
           onCellRightClick={handleCellRightClick}
           minePositions={minePositions}
         />
+
+        {/* Publish Onchain — shown after ZK proof is verified */}
+        {gameId && isProofVerified && (
+          <PublishOnchain
+            gameId={gameId}
+            xp={xp}
+            isVictory={isVictoryFinal}
+          />
+        )}
 
         {/* Footer Info */}
         <div className="game-footer">
