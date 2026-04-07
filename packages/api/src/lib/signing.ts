@@ -46,7 +46,6 @@ export async function signGameResult({
 
 /**
  * Convert a UUID string to a bytes32 hex value by hashing it.
- * This matches the approach expected by the contract (stable, collision-resistant).
  */
 export function uuidToBytes32(uuid: string): `0x${string}` {
   return keccak256(new TextEncoder().encode(uuid) as Uint8Array);

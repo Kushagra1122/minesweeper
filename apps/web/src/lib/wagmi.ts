@@ -3,8 +3,8 @@ import { mainnet, sepolia } from "wagmi/chains";
 import { injected } from "wagmi/connectors";
 import { env } from "@minesweeper/env/web";
 
-// Always include both chains so TypeScript is satisfied; the active chain
-// is determined at runtime from the env.
+// Include both chains so TypeScript is satisfied; VITE_CONTRACT_ADDRESS
+// and VITE_CHAIN_ID control which one is actually used at runtime.
 export const wagmiConfig = createConfig({
   chains: [mainnet, sepolia],
   connectors: [injected()],

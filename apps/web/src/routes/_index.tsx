@@ -120,10 +120,10 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameStatus]);
 
-  // Proof is considered "done" once it reaches one of these terminal statuses
+  // Proof is done once it reaches a terminal status
   const PROOF_TERMINAL = ["INCLUDED_IN_BLOCK", "FINALIZED", "AGGREGATED", "FAILED"];
   const isProofDone = proofStatus !== null && PROOF_TERMINAL.includes(proofStatus);
-  const isProofVerified = proofStatus !== null && proofStatus !== "FAILED" && PROOF_TERMINAL.includes(proofStatus);
+  const isProofVerified = isProofDone && proofStatus !== "FAILED";
 
   // --- Poll for proof status ---
   const gameQuery = useQuery({

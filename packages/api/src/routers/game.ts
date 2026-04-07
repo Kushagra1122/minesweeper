@@ -229,7 +229,7 @@ export const gameRouter = router({
 
       const status = isVictory ? "WON" : "LOST";
 
-      // 4. Update session and persist xp/won to MinesweeperSession
+      // 4. Update session and persist xp/won
       await prisma.gameSession.update({
          where: { id: session.id },
          data: { status: "FINISHED" },
@@ -335,18 +335,12 @@ export const gameRouter = router({
       if (!session || !session.minesweeperSession) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Game not found" });
       }
-
       if (session.status !== "FINISHED") {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Game is not finished yet",
-        });
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Game is not finished yet" });
       }
 
       const latestProof = session.proofs[0];
       const verificationStatus = latestProof?.verificationJob?.verificationStatus;
-
-      // Allow signing once proof is at least INCLUDED_IN_BLOCK (or FINALIZED/AGGREGATED)
       const acceptedStatuses = ["INCLUDED_IN_BLOCK", "FINALIZED", "AGGREGATION_PENDING", "AGGREGATED"];
       if (!verificationStatus || !acceptedStatuses.includes(verificationStatus)) {
         throw new TRPCError({
@@ -357,12 +351,11 @@ export const gameRouter = router({
 
       const { xp, isVictory } = session.minesweeperSession;
       const gameIdBytes32 = uuidToBytes32(gameId);
-      const xpEarned = BigInt(xp);
 
       const signature = await signGameResult({
         gameIdBytes32,
         playerAddress: playerAddress as `0x${string}`,
-        xpEarned,
+        xpEarned: BigInt(xp),
         won: isVictory,
       });
 

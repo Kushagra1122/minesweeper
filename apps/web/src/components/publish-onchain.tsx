@@ -1,10 +1,16 @@
 import { useState } from "react";
-import { useAccount, useConnect, useDisconnect, useWriteContract, useWaitForTransactionReceipt } from "wagmi";
+import {
+  useAccount,
+  useConnect,
+  useDisconnect,
+  useWriteContract,
+  useWaitForTransactionReceipt,
+} from "wagmi";
+import { WagmiProvider } from "wagmi";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Button } from "@minesweeper/ui/components/button";
 import { trpcClient } from "@/utils/trpc";
 import { wagmiConfig, CONTRACT_ADDRESS, MINESWEEPER_STATE_ABI } from "@/lib/wagmi";
-import { WagmiProvider } from "wagmi";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const queryClient = new QueryClient();
 
@@ -18,8 +24,14 @@ function PublishOnchainInner({ gameId, xp, isVictory }: PublishOnchainProps) {
   const { address, isConnected } = useAccount();
   const { connect, connectors, isPending: isConnecting } = useConnect();
   const { disconnect } = useDisconnect();
-  const { writeContract, data: txHash, isPending: isSending, error: writeError } = useWriteContract();
-  const { isLoading: isConfirming, isSuccess: isConfirmed } = useWaitForTransactionReceipt({ hash: txHash });
+  const {
+    writeContract,
+    data: txHash,
+    isPending: isSending,
+    error: writeError,
+  } = useWriteContract();
+  const { isLoading: isConfirming, isSuccess: isConfirmed } =
+    useWaitForTransactionReceipt({ hash: txHash });
 
   const [isFetchingPayload, setIsFetchingPayload] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,13 +40,11 @@ function PublishOnchainInner({ gameId, xp, isVictory }: PublishOnchainProps) {
     if (!address) return;
     setError(null);
     setIsFetchingPayload(true);
-
     try {
       const payload = await trpcClient.game.getOnchainPayload.mutate({
         gameId,
         playerAddress: address,
       });
-
       writeContract({
         address: CONTRACT_ADDRESS,
         abi: MINESWEEPER_STATE_ABI,
@@ -56,7 +66,7 @@ function PublishOnchainInner({ gameId, xp, isVictory }: PublishOnchainProps) {
   if (isConfirmed) {
     return (
       <div className="onchain-result onchain-success">
-        <span>✅ Published onchain!</span>
+        <span>✅ Result published onchain!</span>
         {txHash && (
           <a
             href={`https://sepolia.etherscan.io/tx/${txHash}`}
@@ -64,7 +74,7 @@ function PublishOnchainInner({ gameId, xp, isVictory }: PublishOnchainProps) {
             rel="noreferrer"
             className="tx-link"
           >
-            View tx ↗
+            View on Etherscan ↗
           </a>
         )}
       </div>
@@ -74,7 +84,9 @@ function PublishOnchainInner({ gameId, xp, isVictory }: PublishOnchainProps) {
   if (!isConnected) {
     return (
       <div className="onchain-connect">
-        <p className="onchain-label">Proof verified — publish your result onchain to earn XP</p>
+        <p className="onchain-label">
+          ZK proof verified — connect wallet to publish your result onchain and earn XP
+        </p>
         {connectors.map((connector) => (
           <Button
             key={connector.uid}
@@ -99,21 +111,19 @@ function PublishOnchainInner({ gameId, xp, isVictory }: PublishOnchainProps) {
           Disconnect
         </button>
       </div>
-
       <Button
         onClick={handlePublish}
         disabled={isFetchingPayload || isSending || isConfirming}
         className="publish-btn"
       >
         {isFetchingPayload
-          ? "Signing..."
+          ? "Signing payload..."
           : isSending
           ? "Confirm in wallet..."
           : isConfirming
           ? "Waiting for confirmation..."
-          : `Publish ${xp} XP Onchain`}
+          : `Publish ${xp} XP Onchain ${isVictory ? "🏆" : ""}`}
       </Button>
-
       {(error || writeError) && (
         <p className="onchain-error">{error ?? writeError?.message}</p>
       )}
