@@ -341,7 +341,7 @@ export const gameRouter = router({
 
       const latestProof = session.proofs[0];
       const verificationStatus = latestProof?.verificationJob?.verificationStatus;
-      const acceptedStatuses = ["INCLUDED_IN_BLOCK", "FINALIZED", "AGGREGATION_PENDING", "AGGREGATED"];
+      const acceptedStatuses = ["SUBMITTED", "INCLUDED_IN_BLOCK", "FINALIZED", "AGGREGATION_PENDING", "AGGREGATED"];
       if (!verificationStatus || !acceptedStatuses.includes(verificationStatus)) {
         throw new TRPCError({
           code: "BAD_REQUEST",

@@ -6,13 +6,9 @@ import {
   useWriteContract,
   useWaitForTransactionReceipt,
 } from "wagmi";
-import { WagmiProvider } from "wagmi";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Button } from "@minesweeper/ui/components/button";
 import { trpcClient } from "@/utils/trpc";
-import { wagmiConfig, CONTRACT_ADDRESS, MINESWEEPER_STATE_ABI } from "@/lib/wagmi";
-
-const queryClient = new QueryClient();
+import { CONTRACT_ADDRESS, MINESWEEPER_STATE_ABI } from "@/lib/wagmi";
 
 interface PublishOnchainProps {
   gameId: string;
@@ -69,7 +65,7 @@ function PublishOnchainInner({ gameId, xp, isVictory }: PublishOnchainProps) {
         <span>✅ Result published onchain!</span>
         {txHash && (
           <a
-            href={`https://sepolia.etherscan.io/tx/${txHash}`}
+            href={`https://sepolia.basescan.org/tx/${txHash}`}
             target="_blank"
             rel="noreferrer"
             className="tx-link"
@@ -132,11 +128,5 @@ function PublishOnchainInner({ gameId, xp, isVictory }: PublishOnchainProps) {
 }
 
 export default function PublishOnchain(props: PublishOnchainProps) {
-  return (
-    <WagmiProvider config={wagmiConfig}>
-      <QueryClientProvider client={queryClient}>
-        <PublishOnchainInner {...props} />
-      </QueryClientProvider>
-    </WagmiProvider>
-  );
+  return <PublishOnchainInner {...props} />;
 }

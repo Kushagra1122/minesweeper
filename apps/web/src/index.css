@@ -469,3 +469,155 @@
     font-size: 1.4rem;
   }
 }
+
+/* --- On-chain & Wallet Styles --- */
+.connect-wallet-btn-main, .connect-wallet-btn {
+  background: linear-gradient(135deg, oklch(0.55 0.2 155), oklch(0.45 0.18 155)) !important;
+  border: 1px solid oklch(0.5 0.15 155 / 50%) !important;
+  color: white !important;
+  font-weight: 700 !important;
+  padding: 0.6rem 2rem !important;
+  border-radius: 0.5rem !important;
+  box-shadow: 0 4px 12px oklch(0.5 0.2 155 / 25%);
+  transition: all 0.2s ease !important;
+}
+
+.connect-wallet-btn-main:hover, .connect-wallet-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px oklch(0.5 0.2 155 / 35%);
+  filter: brightness(1.1);
+}
+
+.onchain-panel {
+  width: 100%;
+  padding: 1rem;
+  background: oklch(0.16 0.01 280 / 90%);
+  border: 1px solid oklch(0.25 0.02 280);
+  border-radius: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 16px oklch(0 0 0 / 20%);
+  margin-top: 0.5rem;
+}
+
+.onchain-wallet {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.4rem 0.65rem;
+  background: oklch(0.12 0.01 280);
+  border-radius: 0.5rem;
+  border: 1px solid oklch(0.22 0.02 280);
+}
+
+.wallet-address {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.75rem;
+  color: oklch(0.65 0.08 290);
+}
+
+.disconnect-btn {
+  font-size: 0.7rem;
+  color: oklch(0.45 0.02 280);
+  text-decoration: none;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.25rem;
+  transition: all 0.15s ease;
+}
+
+.disconnect-btn:hover {
+  color: oklch(0.7 0.12 25);
+  background: oklch(0.2 0.05 25 / 20%);
+}
+
+.publish-btn {
+  background: linear-gradient(135deg, oklch(0.55 0.2 155), oklch(0.45 0.18 155)) !important;
+  border: 1px solid oklch(0.5 0.15 155 / 50%) !important;
+  color: white !important;
+  font-weight: 700 !important;
+  font-size: 0.9rem !important;
+  padding: 0.6rem 1.5rem !important;
+  border-radius: 0.5rem !important;
+  box-shadow: 0 4px 16px oklch(0.5 0.2 155 / 30%) !important;
+  transition: all 0.2s ease !important;
+  letter-spacing: 0.02em;
+}
+
+.publish-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, oklch(0.6 0.22 155), oklch(0.5 0.2 155)) !important;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px oklch(0.5 0.2 155 / 40%) !important;
+}
+
+.publish-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.publish-btn:disabled {
+  opacity: 0.5 !important;
+  background: oklch(0.25 0.01 280) !important;
+  border-color: oklch(0.3 0.01 280) !important;
+  box-shadow: none !important;
+  cursor: not-allowed;
+}
+
+.onchain-error {
+  color: oklch(0.65 0.2 25);
+  font-size: 0.75rem;
+  text-align: center;
+  font-weight: 500;
+}
+
+.onchain-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  background: oklch(0.18 0.05 155 / 15%);
+  border: 1px solid oklch(0.45 0.15 155 / 30%);
+  border-radius: 0.75rem;
+  width: 100%;
+}
+
+.onchain-success {
+  color: oklch(0.8 0.15 155);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.tx-link {
+  font-size: 0.72rem;
+  color: oklch(0.55 0.12 250);
+  text-decoration: none;
+  border-bottom: 1px dashed currentColor;
+  transition: color 0.15s ease;
+}
+
+.tx-link:hover {
+  color: oklch(0.75 0.1 250);
+}
+
+.onchain-connect {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  background: oklch(0.16 0.01 280 / 90%);
+  border: 1px solid oklch(0.25 0.02 280);
+  border-radius: 0.75rem;
+  backdrop-filter: blur(12px);
+  margin-top: 0.5rem;
+}
+
+.onchain-label {
+  font-size: 0.78rem;
+  color: oklch(0.6 0.02 280);
+  text-align: center;
+  line-height: 1.5;
+}

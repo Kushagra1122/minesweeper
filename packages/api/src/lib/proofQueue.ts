@@ -144,6 +144,7 @@ async function processInitBoardProof(
         data: {
           kurierJobId: jobId,
           optimisticVerify: optimisticVerify === "success",
+          verificationStatus: optimisticVerify === "success" ? "SUBMITTED" : "FAILED",
         },
       });
 
@@ -198,6 +199,7 @@ async function processGameStateProof(
         data: {
           kurierJobId: jobId,
           optimisticVerify: optimisticVerify === "success",
+          verificationStatus: optimisticVerify === "success" ? "SUBMITTED" : "FAILED",
         },
       });
 

@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useAccount, useConnect } from "wagmi";
 import { trpc, trpcClient, queryClient } from "@/utils/trpc";
 import GameBoard from "@/components/game-board";
 import GameStatus from "@/components/game-status";
@@ -37,6 +38,8 @@ export default function Home() {
   const [minePositions, setMinePositions] = useState<number[]>([]);
   const [proofStatus, setProofStatus] = useState<string | null>(null);
   const [isVictoryFinal, setIsVictoryFinal] = useState(false);
+  const { isConnected } = useAccount();
+  const { connect, connectors } = useConnect();
 
   // --- tRPC Mutations ---
   const startGameMutation = useMutation({
@@ -123,7 +126,8 @@ export default function Home() {
   // Proof is done once it reaches a terminal status
   const PROOF_TERMINAL = ["INCLUDED_IN_BLOCK", "FINALIZED", "AGGREGATED", "FAILED"];
   const isProofDone = proofStatus !== null && PROOF_TERMINAL.includes(proofStatus);
-  const isProofVerified = isProofDone && proofStatus !== "FAILED";
+  // We allow claiming XP as soon as it is SUBMITTED (optimistic verify) or terminal+success
+  const isProofVerified = (isProofDone && proofStatus !== "FAILED") || proofStatus === "SUBMITTED";
 
   // --- Poll for proof status ---
   const gameQuery = useQuery({
@@ -185,14 +189,26 @@ export default function Home() {
 
         {/* Controls */}
         <div className="game-controls">
-          <Button
-            id="new-game-btn"
-            onClick={handleNewGame}
-            disabled={startGameMutation.isPending}
-            className="new-game-btn"
-          >
-            {startGameMutation.isPending ? "Creating Board..." : "New Game"}
-          </Button>
+          {!isConnected ? (
+            connectors.map((connector) => (
+              <Button
+                key={connector.uid}
+                onClick={() => connect({ connector })}
+                className="connect-wallet-btn-main"
+              >
+                Connect Wallet to Play
+              </Button>
+            ))
+          ) : (
+            <Button
+              id="new-game-btn"
+              onClick={handleNewGame}
+              disabled={startGameMutation.isPending}
+              className="new-game-btn"
+            >
+              {startGameMutation.isPending ? "Creating Board..." : "New Game"}
+            </Button>
+          )}
         </div>
 
         {/* Merkle Root Display */}
