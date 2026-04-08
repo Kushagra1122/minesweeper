@@ -18,10 +18,10 @@ interface GameLogEntry {
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: "Verifiable Minesweeper" },
+    { title: "zkMines: Verifiable Minesweeper" },
     {
       name: "description",
-      content: "A cryptographically verifiable Minesweeper game powered by Zero-Knowledge proofs",
+      content: "A cryptographically verifiable zkMines game powered by Zero-Knowledge proofs",
     },
   ];
 }
@@ -181,7 +181,7 @@ export default function Home() {
         <div className="game-header">
           <h1 className="game-title" id="game-title">
             <span className="title-icon">💣</span>
-            Minesweeper
+            zkMInes
             <span className="title-badge">ZK</span>
           </h1>
           <p className="game-subtitle">Cryptographically Verifiable Fairness</p>

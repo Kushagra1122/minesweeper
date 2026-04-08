@@ -9,7 +9,7 @@ export default function Header() {
       <div className="flex flex-row items-center justify-between px-3 py-2">
         <nav className="flex items-center gap-4">
           <span className="text-lg font-bold tracking-tight">
-            💣 Minesweeper
+            💣 zkMines
           </span>
           {links.map(({ to, label }) => (
             <NavLink
