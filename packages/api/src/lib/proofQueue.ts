@@ -139,7 +139,7 @@ async function processInitBoardProof(
         publicInputs,
       );
 
-      // VerificationJob must be inserted first — Proof.kurierJobId is a FK to it
+      // VerificationJob must exist before Proof.kurierJobId FK can be set
       await prisma.verificationJob.create({
         data: {
           kurierJobId: jobId,
@@ -193,7 +193,7 @@ async function processGameStateProof(
         publicInputs,
       );
 
-      // VerificationJob must be inserted first — Proof.kurierJobId is a FK to it
+      // VerificationJob must exist before Proof.kurierJobId FK can be set
       await prisma.verificationJob.create({
         data: {
           kurierJobId: jobId,
