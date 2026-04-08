@@ -139,16 +139,17 @@ async function processInitBoardProof(
         publicInputs,
       );
 
-      await prisma.proof.update({
-        where: { id: proof.id },
-        data: { kurierJobId: jobId },
-      });
-
+      // VerificationJob must exist before Proof.kurierJobId FK can be set
       await prisma.verificationJob.create({
         data: {
           kurierJobId: jobId,
           optimisticVerify: optimisticVerify === "success",
         },
+      });
+
+      await prisma.proof.update({
+        where: { id: proof.id },
+        data: { kurierJobId: jobId },
       });
     } catch (err) {
       console.error(
@@ -192,16 +193,17 @@ async function processGameStateProof(
         publicInputs,
       );
 
-      await prisma.proof.update({
-        where: { id: proof.id },
-        data: { kurierJobId: jobId },
-      });
-
+      // VerificationJob must exist before Proof.kurierJobId FK can be set
       await prisma.verificationJob.create({
         data: {
           kurierJobId: jobId,
           optimisticVerify: optimisticVerify === "success",
         },
+      });
+
+      await prisma.proof.update({
+        where: { id: proof.id },
+        data: { kurierJobId: jobId },
       });
     } catch (err) {
       console.error(
