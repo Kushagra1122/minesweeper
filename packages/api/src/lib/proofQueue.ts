@@ -139,7 +139,11 @@ async function processInitBoardProof(
         publicInputs,
       );
 
-      // VerificationJob must exist before Proof.kurierJobId FK can be set
+      await prisma.proof.update({
+        where: { id: proof.id },
+        data: { kurierJobId: jobId },
+      });
+
       await prisma.verificationJob.create({
         data: {
           kurierJobId: jobId,
@@ -147,10 +151,6 @@ async function processInitBoardProof(
         },
       });
 
-      await prisma.proof.update({
-        where: { id: proof.id },
-        data: { kurierJobId: jobId },
-      });
     } catch (err) {
       console.error(
         `[Worker] Kurier verification failed for INIT_BOARD ${data.sessionId}:`,
@@ -193,17 +193,16 @@ async function processGameStateProof(
         publicInputs,
       );
 
-      // VerificationJob must exist before Proof.kurierJobId FK can be set
+      await prisma.proof.update({
+        where: { id: proof.id },
+        data: { kurierJobId: jobId },
+      });
+
       await prisma.verificationJob.create({
         data: {
           kurierJobId: jobId,
           optimisticVerify: optimisticVerify === "success",
         },
-      });
-
-      await prisma.proof.update({
-        where: { id: proof.id },
-        data: { kurierJobId: jobId },
       });
     } catch (err) {
       console.error(
