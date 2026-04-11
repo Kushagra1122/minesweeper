@@ -83,6 +83,54 @@ minesweeper/
 │   └── db/          # Database schema & queries
 ```
 
+## Testing player DB writes, wallet, and proofs
+
+These steps cover the `Player` / `SessionPlayer` / `ProofPlayer` / leaderboard work and optional on-chain signing.
+
+### Automated checks
+
+```bash
+pnpm run check-types
+pnpm run db:push   # ensure schema matches DB
+```
+
+### Local stack
+
+1. **PostgreSQL** — `DATABASE_URL` in `apps/server/.env`.
+2. **Redis** — `REDIS_URL` (proof worker / BullMQ). Start Redis locally if you use the default URL.
+3. **Kurier** — `KURIER_URL` and `KURIER_API` must be valid; `startGame` fetches a seed from Kurier.
+4. **CORS** — `CORS_ORIGIN` should match the web app (e.g. `http://localhost:5173`).
+5. **Optional: `getOnchainPayload`** — set `SIGNING_PRIVATE_KEY` in `apps/server/.env` (hex, with or without `0x`) to test server signing.
+
+```bash
+pnpm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173), use an injected wallet (e.g. MetaMask).
+
+### UI flow checklist
+
+| Step | What to do | What it exercises |
+|------|------------|-------------------|
+| 1 | **Connect wallet** | Wallet address available for `startGame` |
+| 2 | **New Game** (disabled until connected) | `player.upsert`, `SessionPlayer` row, `GameSession` + `MinesweeperSession`, `INIT_BOARD` enqueue |
+| 3 | Play safe cells | `revealCell`, session `IN_PROGRESS` |
+| 4a | Win (reveal 71 safe cells) then wait | `endGame` → `resolveSession` → aggregates + leaderboard + `FINISHED`; `GAME_STATE` enqueue; `getGame` XP |
+| 4b | **New Game**, click a mine | Mine path: `resolveSession` with XP 0; then `endGame` idempotent path (no double stats) |
+| 5 | **Dev only:** after a finished game, use **“Fetch on-chain payload (dev)”** | `getOnchainPayload` + `SessionPlayer` XP / winner + signature (requires `SIGNING_PRIVATE_KEY`) |
+
+### Database inspection
+
+```bash
+pnpm run db:studio
+```
+
+After **New Game**, confirm `players` and `session_players`. After a finished round, check `player_game_leaderboard` and (once the proof worker has run) `proofs` / `proof_players` / `verification_jobs`.
+
+### Proof pipeline
+
+If proof status stays on “Queued”, check server logs: Redis, Kurier, and local proof generation must succeed for the worker to create `Proof`, `ProofPlayer`, and `VerificationJob` rows.
+
 ## Available Scripts
 
 - `pnpm run dev`: Start all applications in development mode

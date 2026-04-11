@@ -114,6 +114,21 @@ export function initProofWorker() {
 // 4. Job Processors
 // ---------------------------------------------------------------------------
 
+async function attachProofPlayers(proofId: string, sessionId: string) {
+  const sessionPlayers = await prisma.sessionPlayer.findMany({
+    where: { sessionId },
+    select: { playerAddress: true },
+  });
+  if (sessionPlayers.length === 0) return;
+  await prisma.proofPlayer.createMany({
+    data: sessionPlayers.map((sp) => ({
+      proofId,
+      playerAddress: sp.playerAddress,
+    })),
+    skipDuplicates: true,
+  });
+}
+
 async function processInitBoardProof(
   data: Extract<ProofJobData, { type: "INIT_BOARD" }>,
 ) {
@@ -131,6 +146,8 @@ async function processInitBoardProof(
         bbVerificationStatus: true,
       },
     });
+
+    await attachProofPlayers(proof.id, data.sessionId);
 
     try {
       const { jobId, optimisticVerify } = await submitProofToKurier(
@@ -186,6 +203,8 @@ async function processGameStateProof(
         bbVerificationStatus: true,
       },
     });
+
+    await attachProofPlayers(proof.id, data.sessionId);
 
     try {
       const { jobId, optimisticVerify } = await submitProofToKurier(

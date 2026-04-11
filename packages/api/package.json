@@ -20,7 +20,7 @@
     "bullmq": "^5.71.0",
     "dotenv": "catalog:",
     "ioredis": "5.9.3",
-    "viem": "^2.47.10",
+    "viem": "^2.21.0",
     "zod": "catalog:"
   },
   "devDependencies": {

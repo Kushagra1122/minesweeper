@@ -28,8 +28,8 @@
     "react-dom": "catalog:",
     "react-router": "^7.10.1",
     "sonner": "catalog:",
-    "viem": "^2.47.10",
-    "wagmi": "^3.6.0",
+    "viem": "^2.21.0",
+    "wagmi": "^2.14.0",
     "zod": "catalog:"
   },
   "devDependencies": {
