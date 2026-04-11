@@ -183,8 +183,6 @@ model MinesweeperSession {
   seed       String
   merkleRoot String   @map("merkle_root")
   cells      Json
-  xp         Int      @default(0)
-  isVictory  Boolean  @default(false) @map("is_victory")
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
