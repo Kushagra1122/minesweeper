@@ -183,24 +183,8 @@ export const gameRouter = router({
         }));
 
       if (cell.value === MINE_VALUE) {
-        await prisma.$transaction(async (tx) => {
-          const sp = await tx.sessionPlayer.findFirst({
-            where: { sessionId: session.id },
-          });
-          if (!sp) {
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message: "Session has no registered player",
-            });
-          }
-          await resolveSession(tx, {
-            sessionId: session.id,
-            gameId: session.gameId,
-            playerAddress: sp.playerAddress,
-            xp: 0,
-            isVictory: false,
-          });
-        });
+        // Do not resolve here — endGame (called immediately by the client) has the
+        // full game log and will calculate XP correctly before marking FINISHED.
 
         return {
           cells: [{ index: cell.index, value: cell.value }],
