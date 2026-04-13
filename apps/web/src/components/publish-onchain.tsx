@@ -62,7 +62,7 @@ function PublishOnchainInner({ gameId, xp, isVictory }: PublishOnchainProps) {
   if (isConfirmed) {
     return (
       <div className="onchain-result onchain-success">
-        <span>✅ Result published onchain!</span>
+        <span>✅ Published</span>
         {txHash && (
           <a
             href={`https://sepolia.basescan.org/tx/${txHash}`}
@@ -117,7 +117,7 @@ function PublishOnchainInner({ gameId, xp, isVictory }: PublishOnchainProps) {
           : isSending
           ? "Confirm in wallet..."
           : isConfirming
-          ? "Waiting for confirmation..."
+          ? "Processing..."
           : `Publish ${xp} XP Onchain ${isVictory ? "🏆" : ""}`}
       </Button>
       {(error || writeError) && (

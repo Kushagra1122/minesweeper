@@ -9,7 +9,6 @@ import GameBoard from "@/components/game-board";
 import GameStatus from "@/components/game-status";
 import PublishOnchain from "@/components/publish-onchain";
 import { Button } from "@minesweeper/ui/components/button";
-import { toast } from "sonner";
 import type { Route } from "./+types/_index";
 
 const MINE_VALUE = 9;
@@ -44,8 +43,6 @@ export default function Home() {
   const [minePositions, setMinePositions] = useState<number[]>([]);
   const [proofStatus, setProofStatus] = useState<string | null>(null);
   const [isVictoryFinal, setIsVictoryFinal] = useState(false);
-  /** Set after `endGame` succeeds so dev signing isn’t called before the session is FINISHED. */
-  const [serverSessionResolved, setServerSessionResolved] = useState(false);
 
   const startGameMutation = useMutation({
     mutationFn: () => {
@@ -65,7 +62,6 @@ export default function Home() {
       setMinePositions([]);
       setProofStatus(null);
       setIsVictoryFinal(false);
-      setServerSessionResolved(false);
     },
   });
 
@@ -109,26 +105,6 @@ export default function Home() {
       setXp(data.xp);
       setProofStatus(data.proofStatus);
       setIsVictoryFinal(data.isVictory);
-      setServerSessionResolved(true);
-    },
-  });
-
-  const getOnchainPayloadDev = useMutation({
-    mutationFn: () => {
-      if (!gameId || !address) {
-        throw new Error("Missing game or wallet");
-      }
-      return trpcClient.game.getOnchainPayload.mutate({
-        gameId,
-        playerAddress: address,
-      });
-    },
-    onSuccess: (data: GameOut["getOnchainPayload"]) => {
-      toast.success("On-chain payload loaded — full object logged to console");
-      console.log("[dev] game.getOnchainPayload", data);
-    },
-    onError: (err) => {
-      toast.error(err instanceof Error ? err.message : "getOnchainPayload failed");
     },
   });
 
@@ -240,22 +216,6 @@ export default function Home() {
           >
             {startGameMutation.isPending ? "Creating Board..." : "New Game"}
           </Button>
-          {import.meta.env.DEV &&
-          gameId &&
-          address &&
-          (gameStatus === "won" || gameStatus === "lost") &&
-          serverSessionResolved ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="text-xs"
-              disabled={getOnchainPayloadDev.isPending}
-              onClick={() => getOnchainPayloadDev.mutate()}
-            >
-              {getOnchainPayloadDev.isPending ? "Fetching…" : "Fetch on-chain payload (dev)"}
-            </Button>
-          ) : null}
         </div>
 
         {merkleRoot && (
@@ -270,7 +230,7 @@ export default function Home() {
         <GameStatus
           gameId={gameId}
           status={gameStatus}
-          xp={gameStatus === "won" || gameStatus === "lost" ? xp : runningXP}
+          xp={gameStatus === "won" || gameStatus === "lost" ? (xp || runningXP) : runningXP}
           flagCount={flaggedCells.size}
           revealedCount={Array.from(revealedCells.values()).filter((v) => v !== MINE_VALUE).length}
           proofStatus={proofStatus}
@@ -288,7 +248,7 @@ export default function Home() {
         />
 
         {gameId && isProofVerified && (
-          <PublishOnchain gameId={gameId} xp={xp} isVictory={isVictoryFinal} />
+          <PublishOnchain gameId={gameId} xp={xp || runningXP} isVictory={isVictoryFinal} />
         )}
 
         <div className="game-footer">
