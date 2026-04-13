@@ -114,6 +114,21 @@ export function initProofWorker() {
 // 4. Job Processors
 // ---------------------------------------------------------------------------
 
+async function attachProofPlayers(proofId: string, sessionId: string) {
+  const sessionPlayers = await prisma.sessionPlayer.findMany({
+    where: { sessionId },
+    select: { playerAddress: true },
+  });
+  if (sessionPlayers.length === 0) return;
+  await prisma.proofPlayer.createMany({
+    data: sessionPlayers.map((sp) => ({
+      proofId,
+      playerAddress: sp.playerAddress,
+    })),
+    skipDuplicates: true,
+  });
+}
+
 async function processInitBoardProof(
   data: Extract<ProofJobData, { type: "INIT_BOARD" }>,
 ) {
@@ -132,6 +147,8 @@ async function processInitBoardProof(
       },
     });
 
+    await attachProofPlayers(proof.id, data.sessionId);
+
     try {
       const { jobId, optimisticVerify } = await submitProofToKurier(
         CircuitKind.INIT_BOARD,
@@ -139,7 +156,11 @@ async function processInitBoardProof(
         publicInputs,
       );
 
-      // VerificationJob must exist before Proof.kurierJobId FK can be set
+      await prisma.proof.update({
+        where: { id: proof.id },
+        data: { kurierJobId: jobId },
+      });
+
       await prisma.verificationJob.create({
         data: {
           kurierJobId: jobId,
@@ -148,10 +169,6 @@ async function processInitBoardProof(
         },
       });
 
-      await prisma.proof.update({
-        where: { id: proof.id },
-        data: { kurierJobId: jobId },
-      });
     } catch (err) {
       console.error(
         `[Worker] Kurier verification failed for INIT_BOARD ${data.sessionId}:`,
@@ -187,6 +204,8 @@ async function processGameStateProof(
       },
     });
 
+    await attachProofPlayers(proof.id, data.sessionId);
+
     try {
       const { jobId, optimisticVerify } = await submitProofToKurier(
         CircuitKind.GAME_STATE,
@@ -194,18 +213,17 @@ async function processGameStateProof(
         publicInputs,
       );
 
-      // VerificationJob must exist before Proof.kurierJobId FK can be set
+      await prisma.proof.update({
+        where: { id: proof.id },
+        data: { kurierJobId: jobId },
+      });
+
       await prisma.verificationJob.create({
         data: {
           kurierJobId: jobId,
           optimisticVerify: optimisticVerify === "success",
           verificationStatus: optimisticVerify === "success" ? "SUBMITTED" : "FAILED",
         },
-      });
-
-      await prisma.proof.update({
-        where: { id: proof.id },
-        data: { kurierJobId: jobId },
       });
     } catch (err) {
       console.error(

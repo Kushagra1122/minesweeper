@@ -54,6 +54,7 @@ model Game {
   circuits Circuit[]
   sessions GameSession[]
   proofs   Proof[]
+  leaderboardEntries PlayerGameLeaderboard[]
 
   @@map("games")
 }
@@ -99,6 +100,7 @@ model Player {
   // Relations
   sessionPlayers SessionPlayer[]
   proofPlayers   ProofPlayer[]
+  leaderboardEntries PlayerGameLeaderboard[]
 
   @@map("players")
 }
@@ -147,9 +149,27 @@ model SessionPlayer {
   player  Player      @relation(fields: [playerAddress], references: [id], onDelete: Restrict)
 
   @@unique([sessionId, playerAddress]) // one row per player per session
-  @@index([sessionId])
-  @@index([playerAddress])
+  @@index([sessionId, xp])   // supports ORDER BY xp on filtered sessions
+  @@index([playerAddress, xp]) // supports per-player MAX(xp) lookup
   @@map("session_players")
+}
+
+/// Cached best-session XP per player per game, for leaderboard queries.
+/// Updated after each session resolves (application layer responsibility).
+model PlayerGameLeaderboard {
+  id            String   @id @default(uuid()) @db.Uuid
+  playerAddress String   @map("player_address")
+  gameId        String   @map("game_id") @db.Uuid
+  bestSessionXp Int      @default(0) @map("best_session_xp")
+  bestSessionId String   @map("best_session_id") @db.Uuid
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  player  Player      @relation(fields: [playerAddress], references: [id])
+  game    Game        @relation(fields: [gameId], references: [id])
+
+  @@unique([playerAddress, gameId])
+  @@index([gameId, bestSessionXp(sort: Desc)]) // the leaderboard index
+  @@map("player_game_leaderboard")
 }
 
 // -----------------------------------------------------------------------------
@@ -163,8 +183,6 @@ model MinesweeperSession {
   seed       String
   merkleRoot String   @map("merkle_root")
   cells      Json
-  xp         Int      @default(0)
-  isVictory  Boolean  @default(false) @map("is_victory")
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 

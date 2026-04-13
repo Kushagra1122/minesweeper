@@ -1,4 +1,6 @@
 import type { AppRouter } from "@minesweeper/api/routers/index";
+
+export type { AppRouter };
 import { env } from "@minesweeper/env/web";
 import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
