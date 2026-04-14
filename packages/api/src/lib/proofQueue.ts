@@ -157,16 +157,16 @@ async function processInitBoardProof(
       );
 
       await prisma.$transaction(async (tx) => {
+        await tx.proof.update({
+          where: { id: proof.id },
+          data: { kurierJobId: jobId },
+        });
         await tx.verificationJob.create({
           data: {
             kurierJobId: jobId,
             optimisticVerify: optimisticVerify === "success",
             verificationStatus: optimisticVerify === "success" ? "SUBMITTED" : "FAILED",
           },
-        });
-        await tx.proof.update({
-          where: { id: proof.id },
-          data: { kurierJobId: jobId },
         });
       });
 
@@ -215,16 +215,16 @@ async function processGameStateProof(
       );
 
       await prisma.$transaction(async (tx) => {
+        await tx.proof.update({
+          where: { id: proof.id },
+          data: { kurierJobId: jobId },
+        });
         await tx.verificationJob.create({
           data: {
             kurierJobId: jobId,
             optimisticVerify: optimisticVerify === "success",
             verificationStatus: optimisticVerify === "success" ? "SUBMITTED" : "FAILED",
           },
-        });
-        await tx.proof.update({
-          where: { id: proof.id },
-          data: { kurierJobId: jobId },
         });
       });
     } catch (err) {
