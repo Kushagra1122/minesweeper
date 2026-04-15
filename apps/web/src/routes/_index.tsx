@@ -190,19 +190,16 @@ export default function Home() {
         </div>
 
         <div className="game-controls flex flex-wrap items-center gap-3">
-          {!isConnected
-            ? connectors.map((connector) => (
-                <Button
-                  key={connector.uid}
-                  type="button"
-                  onClick={() => connect({ connector })}
-                  disabled={connectPending}
-                  className="connect-wallet-btn-main new-game-btn"
-                >
-                  {connectPending ? "Connecting…" : `Connect ${connector.name}`}
-                </Button>
-              ))
-            : null}
+          {!isConnected && connectors[0] ? (
+            <Button
+              type="button"
+              onClick={() => connect({ connector: connectors[0] })}
+              disabled={connectPending}
+              className="connect-wallet-btn-main new-game-btn"
+            >
+              {connectPending ? "Connecting…" : "Connect Wallet"}
+            </Button>
+          ) : null}
           {isConnected && address ? (
             <span className="text-sm text-muted-foreground font-mono" title={address}>
               {address.slice(0, 6)}…{address.slice(-4)}
@@ -217,15 +214,6 @@ export default function Home() {
             {startGameMutation.isPending ? "Creating Board..." : "New Game"}
           </Button>
         </div>
-
-        {merkleRoot && (
-          <div className="merkle-display" id="merkle-root">
-            <span className="merkle-label">🔐 Merkle Root</span>
-            <code className="merkle-value">
-              {merkleRoot.slice(0, 10)}...{merkleRoot.slice(-8)}
-            </code>
-          </div>
-        )}
 
         <GameStatus
           gameId={gameId}
