@@ -61,16 +61,13 @@ export default function GameStatus({
   const getProofBadge = () => {
     if (!proofStatus) return null;
     switch (proofStatus) {
-      case "pending":
-        return { text: "⏳ Generating Proof...", class: "proof-pending" };
-      case "generated":
-        return { text: "📡 Submitting to zkVerify...", class: "proof-generated" };
-      case "verified":
-        return { text: "✅ Verified On-Chain", class: "proof-verified" };
-      case "failed":
+      case "FINALIZED":
+      case "AGGREGATED":
+        return { text: "✅ ZK Proof Verified", class: "proof-verified" };
+      case "FAILED":
         return { text: "❌ Verification Failed", class: "proof-failed" };
       default:
-        return null;
+        return { text: "⏳ Verifying zkProof...", class: "proof-pending" };
     }
   };
 

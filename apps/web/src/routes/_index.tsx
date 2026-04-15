@@ -1,8 +1,13 @@
 import { useState, useCallback, useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { trpc, trpcClient, queryClient } from "@/utils/trpc";
+import type { inferRouterOutputs } from "@trpc/server";
+import { useAccount, useConnect } from "wagmi";
+import { trpc, trpcClient, type AppRouter } from "@/utils/trpc";
+
+type GameOut = inferRouterOutputs<AppRouter>["game"];
 import GameBoard from "@/components/game-board";
 import GameStatus from "@/components/game-status";
+import PublishOnchain from "@/components/publish-onchain";
 import { Button } from "@minesweeper/ui/components/button";
 import type { Route } from "./+types/_index";
 
@@ -16,16 +21,18 @@ interface GameLogEntry {
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: "Verifiable Minesweeper" },
+    { title: "zkMines: Verifiable Minesweeper" },
     {
       name: "description",
-      content: "A cryptographically verifiable Minesweeper game powered by Zero-Knowledge proofs",
+      content: "A cryptographically verifiable zkMines game powered by Zero-Knowledge proofs",
     },
   ];
 }
 
 export default function Home() {
-  // --- Game State ---
+  const { address, isConnected } = useAccount();
+  const { connect, connectors, isPending: connectPending } = useConnect();
+
   const [gameId, setGameId] = useState<string | null>(null);
   const [merkleRoot, setMerkleRoot] = useState<string | null>(null);
   const [revealedCells, setRevealedCells] = useState<Map<number, number>>(new Map());
@@ -35,11 +42,16 @@ export default function Home() {
   const [xp, setXp] = useState(0);
   const [minePositions, setMinePositions] = useState<number[]>([]);
   const [proofStatus, setProofStatus] = useState<string | null>(null);
+  const [isVictoryFinal, setIsVictoryFinal] = useState(false);
 
-  // --- tRPC Mutations ---
   const startGameMutation = useMutation({
-    mutationFn: () => trpcClient.game.startGame.mutate(),
-    onSuccess: (data) => {
+    mutationFn: () => {
+      if (!address) {
+        throw new Error("Connect a wallet to start a game");
+      }
+      return trpcClient.game.startGame.mutate({ playerAddress: address });
+    },
+    onSuccess: (data: GameOut["startGame"]) => {
       setGameId(data.gameId);
       setMerkleRoot(data.merkleRoot);
       setRevealedCells(new Map());
@@ -49,14 +61,14 @@ export default function Home() {
       setXp(0);
       setMinePositions([]);
       setProofStatus(null);
+      setIsVictoryFinal(false);
     },
   });
 
   const revealCellMutation = useMutation({
     mutationFn: (input: { gameId: string; index: number }) =>
       trpcClient.game.revealCell.mutate(input),
-    onSuccess: (data) => {
-      // Update revealed cells and game log
+    onSuccess: (data: GameOut["revealCell"]) => {
       setRevealedCells((prev) => {
         const next = new Map(prev);
         for (const cell of data.cells) {
@@ -65,10 +77,9 @@ export default function Home() {
         return next;
       });
 
-      // Add to game log — only for the initially clicked cell and its cascade
       setGameLog((prev) => {
         const existing = new Set(prev.map((e) => e.index));
-        const newEntries = data.cells.filter((c) => !existing.has(c.index));
+        const newEntries = data.cells.filter((c: { index: number }) => !existing.has(c.index));
         return [...prev, ...newEntries];
       });
 
@@ -77,8 +88,11 @@ export default function Home() {
           setGameStatus("won");
         } else {
           setGameStatus("lost");
-          // Collect mine positions from the revealed data
-          setMinePositions(data.cells.filter((c) => c.value === MINE_VALUE).map((c) => c.index));
+          setMinePositions(
+            data.cells
+              .filter((c: { value: number }) => c.value === MINE_VALUE)
+              .map((c: { index: number }) => c.index),
+          );
         }
       }
     },
@@ -87,20 +101,19 @@ export default function Home() {
   const endGameMutation = useMutation({
     mutationFn: (input: { gameId: string; gameLog: GameLogEntry[] }) =>
       trpcClient.game.endGame.mutate(input),
-    onSuccess: (data) => {
+    onSuccess: (data: GameOut["endGame"]) => {
       setXp(data.xp);
       setProofStatus(data.proofStatus);
+      setIsVictoryFinal(data.isVictory);
     },
   });
 
-  // --- Compute running XP ---
   const runningXP = Array.from(revealedCells.values()).reduce((sum, value) => {
     if (value === 0) return sum + 10;
     if (value >= 1 && value <= 8) return sum + value;
     return sum;
   }, 0);
 
-  // --- Check for victory ---
   useEffect(() => {
     const safeRevealed = Array.from(revealedCells.values()).filter((v) => v !== MINE_VALUE).length;
     if (gameStatus === "playing" && safeRevealed >= SAFE_CELLS) {
@@ -108,7 +121,6 @@ export default function Home() {
     }
   }, [revealedCells, gameStatus]);
 
-  // --- Submit game log on game over ---
   useEffect(() => {
     if ((gameStatus === "won" || gameStatus === "lost") && gameId && gameLog.length > 0) {
       endGameMutation.mutate({ gameId, gameLog });
@@ -116,23 +128,31 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameStatus]);
 
-  // --- Poll for proof status ---
+  const PROOF_TERMINAL = ["INCLUDED_IN_BLOCK", "FINALIZED", "AGGREGATED", "FAILED"];
+  const isProofDone = proofStatus !== null && PROOF_TERMINAL.includes(proofStatus);
+  const isProofVerified =
+    (isProofDone && proofStatus !== "FAILED") || proofStatus === "SUBMITTED";
+
   const gameQuery = useQuery({
     ...trpc.game.getGame.queryOptions({ gameId: gameId ?? "" }),
-    enabled: !!gameId && proofStatus === "pending",
+    enabled: !!gameId && (gameStatus === "won" || gameStatus === "lost") && !isProofDone,
     refetchInterval: 5000,
   });
 
   useEffect(() => {
-    if (gameQuery.data?.proofStatus && gameQuery.data.proofStatus !== proofStatus) {
-      setProofStatus(gameQuery.data.proofStatus);
-      if (gameQuery.data.xp > 0) {
-        setXp(gameQuery.data.xp);
-      }
+    const row = gameQuery.data as GameOut["getGame"] | undefined;
+    if (!row) return;
+    if (row.proofStatus && row.proofStatus !== proofStatus) {
+      setProofStatus(row.proofStatus);
     }
-  }, [gameQuery.data, proofStatus]);
+    if ((gameStatus === "won" || gameStatus === "lost") && typeof row.xp === "number") {
+      setXp(row.xp);
+    }
+    if ((gameStatus === "won" || gameStatus === "lost") && typeof row.isVictory === "boolean") {
+      setIsVictoryFinal(row.isVictory);
+    }
+  }, [gameQuery.data, proofStatus, gameStatus]);
 
-  // --- Handlers ---
   const handleCellClick = useCallback(
     (index: number) => {
       if (!gameId || gameStatus !== "playing") return;
@@ -141,20 +161,17 @@ export default function Home() {
     [gameId, gameStatus, revealCellMutation],
   );
 
-  const handleCellRightClick = useCallback(
-    (index: number) => {
-      setFlaggedCells((prev) => {
-        const next = new Set(prev);
-        if (next.has(index)) {
-          next.delete(index);
-        } else {
-          next.add(index);
-        }
-        return next;
-      });
-    },
-    [],
-  );
+  const handleCellRightClick = useCallback((index: number) => {
+    setFlaggedCells((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) {
+        next.delete(index);
+      } else {
+        next.add(index);
+      }
+      return next;
+    });
+  }, []);
 
   const handleNewGame = useCallback(() => {
     startGameMutation.mutate();
@@ -163,29 +180,44 @@ export default function Home() {
   return (
     <div className="game-page">
       <div className="game-container">
-        {/* Header Section */}
         <div className="game-header">
           <h1 className="game-title" id="game-title">
             <span className="title-icon">💣</span>
-            Minesweeper
+            zkMines
             <span className="title-badge">ZK</span>
           </h1>
           <p className="game-subtitle">Cryptographically Verifiable Fairness</p>
         </div>
 
-        {/* Controls */}
-        <div className="game-controls">
+        <div className="game-controls flex flex-wrap items-center gap-3">
+          {!isConnected
+            ? connectors.map((connector) => (
+                <Button
+                  key={connector.uid}
+                  type="button"
+                  onClick={() => connect({ connector })}
+                  disabled={connectPending}
+                  className="connect-wallet-btn-main new-game-btn"
+                >
+                  {connectPending ? "Connecting…" : `Connect ${connector.name}`}
+                </Button>
+              ))
+            : null}
+          {isConnected && address ? (
+            <span className="text-sm text-muted-foreground font-mono" title={address}>
+              {address.slice(0, 6)}…{address.slice(-4)}
+            </span>
+          ) : null}
           <Button
             id="new-game-btn"
             onClick={handleNewGame}
-            disabled={startGameMutation.isPending}
+            disabled={startGameMutation.isPending || !isConnected || !address}
             className="new-game-btn"
           >
             {startGameMutation.isPending ? "Creating Board..." : "New Game"}
           </Button>
         </div>
 
-        {/* Merkle Root Display */}
         {merkleRoot && (
           <div className="merkle-display" id="merkle-root">
             <span className="merkle-label">🔐 Merkle Root</span>
@@ -195,17 +227,15 @@ export default function Home() {
           </div>
         )}
 
-        {/* Status Bar */}
         <GameStatus
           gameId={gameId}
           status={gameStatus}
-          xp={gameStatus === "won" || gameStatus === "lost" ? xp : runningXP}
+          xp={gameStatus === "won" || gameStatus === "lost" ? (xp || runningXP) : runningXP}
           flagCount={flaggedCells.size}
           revealedCount={Array.from(revealedCells.values()).filter((v) => v !== MINE_VALUE).length}
           proofStatus={proofStatus}
         />
 
-        {/* Game Board */}
         <GameBoard
           gameId={gameId}
           revealedCells={revealedCells}
@@ -217,7 +247,10 @@ export default function Home() {
           minePositions={minePositions}
         />
 
-        {/* Footer Info */}
+        {gameId && isProofVerified && (
+          <PublishOnchain gameId={gameId} xp={xp || runningXP} isVictory={isVictoryFinal} />
+        )}
+
         <div className="game-footer">
           <p>9×9 Grid • 10 Mines • ZK-Proven Fair Play</p>
         </div>
