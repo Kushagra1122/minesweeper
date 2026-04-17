@@ -64,6 +64,9 @@ export default function GameStatus({
       case "FINALIZED":
       case "AGGREGATED":
         return { text: "✅ ZK Proof Verified", class: "proof-verified" };
+      case "SUBMITTED":
+      case "INCLUDED_IN_BLOCK":
+        return { text: "✅ Proof Verified (Optimistic)", class: "proof-verified" };
       case "FAILED":
         return { text: "❌ Verification Failed", class: "proof-failed" };
       default:
