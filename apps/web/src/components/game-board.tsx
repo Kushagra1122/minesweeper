@@ -11,7 +11,7 @@ const NUMBER_COLORS: Record<number, string> = {
   4: "#8B5CF6", // purple
   5: "#B91C1C", // dark red
   6: "#06B6D4", // cyan
-  7: "#1F2937", // dark gray (in dark mode: white)
+  7: "#d4d4d8", // visible on dark tiles
   8: "#6B7280", // gray
 };
 
@@ -29,6 +29,11 @@ interface GameBoardProps {
   onCellClick: (index: number) => void;
   onCellRightClick: (index: number) => void;
   minePositions?: number[]; // Shown on game over (loss)
+  isConnected?: boolean;
+  /** True while startGame mutation is in flight — blank panel until session is ready. */
+  isBoardLoading?: boolean;
+  /** After onchain publish: mockup-style black panel with placeholder copy. */
+  showPostPublishPlaceholder?: boolean;
 }
 
 export default function GameBoard({
@@ -40,6 +45,9 @@ export default function GameBoard({
   onCellClick,
   onCellRightClick,
   minePositions = [],
+  isConnected = false,
+  isBoardLoading = false,
+  showPostPublishPlaceholder = false,
 }: GameBoardProps) {
   const [pressedCell, setPressedCell] = useState<number | null>(null);
 
@@ -127,34 +135,76 @@ export default function GameBoard({
     );
   };
 
-  if (!gameId) {
+  if (isBoardLoading) {
     return (
-      <div className="board-placeholder">
-        <div className="board-placeholder-inner">
-          <span className="board-placeholder-icon">💣</span>
-          <p className="board-placeholder-text">
-            Click <strong>New Game</strong> to start
-          </p>
+      <div className="board-shell board-shell--active">
+        <div className="board-container">
+          <div
+            className="board-blank"
+            id="minesweeper-board"
+            aria-busy="true"
+            aria-label="Loading game board"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (showPostPublishPlaceholder && gameId) {
+    return (
+      <div className="board-shell board-shell--active board-shell--post-publish">
+        <div className="board-container">
+          <div
+            className="board-blank board-blank--post-publish"
+            id="minesweeper-board"
+            aria-label="Result published onchain"
+          >
+            <span className="board-post-publish-label">GRID GOES HERE</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!gameId) {
+    const disconnectedCopy = !isConnected;
+    return (
+      <div className="board-shell">
+        <div className="board-placeholder">
+          <div className="board-placeholder-inner">
+            <span className="board-placeholder-icon">💣</span>
+            <p className="board-placeholder-text">
+              {disconnectedCopy ? (
+                "Connect your Wallet to continue"
+              ) : (
+                <>
+                  Click <strong>New Game</strong> to start
+                </>
+              )}
+            </p>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="board-container">
-      <div className="board-grid" id="minesweeper-board">
-        {Array.from({ length: GRID_SIZE * GRID_SIZE }, (_, i) => renderCell(i))}
-      </div>
-      {gameOver && (
-        <div className={`board-overlay ${isVictory ? "overlay-victory" : "overlay-defeat"}`}>
-          <div className="overlay-content">
-            <span className="overlay-icon">{isVictory ? "🏆" : "💥"}</span>
-            <span className="overlay-text">
-              {isVictory ? "Victory!" : "Game Over"}
-            </span>
-          </div>
+    <div className="board-shell board-shell--active">
+      <div className="board-container">
+        <div className="board-grid" id="minesweeper-board">
+          {Array.from({ length: GRID_SIZE * GRID_SIZE }, (_, i) => renderCell(i))}
         </div>
-      )}
+        {gameOver && (
+          <div className={`board-overlay ${isVictory ? "overlay-victory" : "overlay-defeat"}`}>
+            <div className="overlay-content">
+              <span className="overlay-icon">{isVictory ? "🏆" : "💥"}</span>
+              <span className="overlay-text">
+                {isVictory ? "Victory!" : "Game Over"}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,11 +1,5 @@
-import { useState } from "react";
-import {
-  useAccount,
-  useConnect,
-  useDisconnect,
-  useWriteContract,
-  useWaitForTransactionReceipt,
-} from "wagmi";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useAccount, useConnect, useWriteContract, useWaitForTransactionReceipt } from "wagmi";
 import { Button } from "@minesweeper/ui/components/button";
 import { trpcClient } from "@/utils/trpc";
 import { CONTRACT_ADDRESS, MINESWEEPER_STATE_ABI } from "@/lib/wagmi";
@@ -14,12 +8,17 @@ interface PublishOnchainProps {
   gameId: string;
   xp: number;
   isVictory: boolean;
+  /** Fires once when the publish tx is confirmed — parent can switch to post-publish layout. */
+  onPublishConfirmed?: () => void;
 }
 
-function PublishOnchainInner({ gameId, xp, isVictory }: PublishOnchainProps) {
+function PublishOnchainInner({ gameId, xp, isVictory, onPublishConfirmed }: PublishOnchainProps) {
   const { address, isConnected } = useAccount();
   const { connect, connectors, isPending: isConnecting } = useConnect();
-  const { disconnect } = useDisconnect();
+  const primaryConnector = useMemo(
+    () => connectors.find((c) => c.ready) ?? connectors[0],
+    [connectors],
+  );
   const {
     writeContract,
     data: txHash,
@@ -28,6 +27,13 @@ function PublishOnchainInner({ gameId, xp, isVictory }: PublishOnchainProps) {
   } = useWriteContract();
   const { isLoading: isConfirming, isSuccess: isConfirmed } =
     useWaitForTransactionReceipt({ hash: txHash });
+
+  const publishNotifiedRef = useRef(false);
+  useEffect(() => {
+    if (!isConfirmed || publishNotifiedRef.current) return;
+    publishNotifiedRef.current = true;
+    onPublishConfirmed?.();
+  }, [isConfirmed, onPublishConfirmed]);
 
   const [isFetchingPayload, setIsFetchingPayload] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,8 +58,9 @@ function PublishOnchainInner({ gameId, xp, isVictory }: PublishOnchainProps) {
           payload.signature as `0x${string}`,
         ],
       });
-    } catch (err: any) {
-      setError(err?.message ?? "Failed to get signed payload from server");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to get signed payload from server";
+      setError(message);
     } finally {
       setIsFetchingPayload(false);
     }
@@ -61,18 +68,21 @@ function PublishOnchainInner({ gameId, xp, isVictory }: PublishOnchainProps) {
 
   if (isConfirmed) {
     return (
-      <div className="onchain-result onchain-success">
-        <span>✅ Published</span>
-        {txHash && (
+      <div className="onchain-result onchain-success-row" role="status">
+        <span className="onchain-success-check" aria-hidden>
+          ✓
+        </span>
+        <span className="onchain-success-published">Published.</span>
+        {txHash ? (
           <a
             href={`https://sepolia.basescan.org/tx/${txHash}`}
             target="_blank"
             rel="noreferrer"
-            className="tx-link"
+            className="tx-link tx-link--explorer"
           >
-            View on Etherscan ↗
+            View on Explorer
           </a>
-        )}
+        ) : null}
       </div>
     );
   }
@@ -83,42 +93,37 @@ function PublishOnchainInner({ gameId, xp, isVictory }: PublishOnchainProps) {
         <p className="onchain-label">
           ZK proof verified — connect wallet to publish your result onchain and earn XP
         </p>
-        {connectors.map((connector) => (
+        {primaryConnector ? (
           <Button
-            key={connector.uid}
-            onClick={() => connect({ connector })}
+            type="button"
+            onClick={() => connect({ connector: primaryConnector })}
             disabled={isConnecting}
             className="connect-wallet-btn"
           >
-            {isConnecting ? "Connecting..." : `Connect ${connector.name}`}
+            {isConnecting ? "Connecting…" : "Connect Wallet"}
           </Button>
-        ))}
+        ) : (
+          <p className="onchain-label">No wallet available</p>
+        )}
       </div>
     );
   }
 
   return (
     <div className="onchain-panel">
-      <div className="onchain-wallet">
-        <span className="wallet-address">
-          {address?.slice(0, 6)}...{address?.slice(-4)}
-        </span>
-        <button onClick={() => disconnect()} className="disconnect-btn">
-          Disconnect
-        </button>
-      </div>
       <Button
+        type="button"
         onClick={handlePublish}
         disabled={isFetchingPayload || isSending || isConfirming}
         className="publish-btn"
       >
         {isFetchingPayload
-          ? "Signing payload..."
+          ? "Signing payload…"
           : isSending
-          ? "Confirm in wallet..."
-          : isConfirming
-          ? "Processing..."
-          : `Publish ${xp} XP Onchain ${isVictory ? "🏆" : ""}`}
+            ? "Confirm in wallet…"
+            : isConfirming
+              ? "Waiting for confirmation…"
+              : `Publish ${xp} XP onchain${isVictory ? " 🏆" : ""}`}
       </Button>
       {(error || writeError) && (
         <p className="onchain-error">{error ?? writeError?.message}</p>

@@ -56,9 +56,11 @@ export default function App() {
           disableTransitionOnChange
           storageKey="vite-ui-theme"
         >
-          <div className="grid grid-rows-[auto_1fr] h-svh">
+          <div className="grid min-h-svh grid-rows-[auto_1fr]">
             <Header />
-            <Outlet />
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <Outlet />
+            </div>
           </div>
           <Toaster richColors />
         </ThemeProvider>

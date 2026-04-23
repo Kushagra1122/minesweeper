@@ -1,9 +1,10 @@
+import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { publicProcedure, router } from "../index";
 import { TRPCError } from "@trpc/server";
 import prisma from "@minesweeper/db";
 import { env } from "@minesweeper/env/server";
-import axios from "axios";
+import axios, { isAxiosError } from "axios";
 import {
   generateBoard,
   getCascade,
@@ -56,7 +57,16 @@ export const gameRouter = router({
         if (seed) {
           console.log(`[Game] Seed: ${seed}`);
         }
-      } catch {
+      } catch (err) {
+        if (isAxiosError(err)) {
+          console.error(
+            "[Game] Kurier random-hash failed:",
+            err.response?.status,
+            err.response?.data ?? err.message,
+          );
+        } else {
+          console.error("[Game] Kurier random-hash failed:", err);
+        }
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to fetch seed from Kurier",

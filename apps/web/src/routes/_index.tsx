@@ -1,12 +1,13 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
-import { useAccount, useConnect } from "wagmi";
+import { useAccount, useConnect, useDisconnect } from "wagmi";
 import { trpc, trpcClient, type AppRouter } from "@/utils/trpc";
 
 type GameOut = inferRouterOutputs<AppRouter>["game"];
 import GameBoard from "@/components/game-board";
 import GameStatus from "@/components/game-status";
+import ProofStatusBar, { getProofUiVariant } from "@/components/proof-status-bar";
 import PublishOnchain from "@/components/publish-onchain";
 import { Button } from "@minesweeper/ui/components/button";
 import type { Route } from "./+types/_index";
@@ -32,6 +33,15 @@ export function meta({}: Route.MetaArgs) {
 export default function Home() {
   const { address, isConnected } = useAccount();
   const { connect, connectors, isPending: connectPending } = useConnect();
+  const { disconnect } = useDisconnect();
+
+  const primaryConnector = useMemo(
+    () => connectors.find((c) => c.ready) ?? connectors[0],
+    [connectors],
+  );
+
+  const [disconnectModalOpen, setDisconnectModalOpen] = useState(false);
+  const [publishedOnchain, setPublishedOnchain] = useState(false);
 
   const [gameId, setGameId] = useState<string | null>(null);
   const [merkleRoot, setMerkleRoot] = useState<string | null>(null);
@@ -62,6 +72,7 @@ export default function Home() {
       setMinePositions([]);
       setProofStatus(null);
       setIsVictoryFinal(false);
+      setPublishedOnchain(false);
     },
   });
 
@@ -130,8 +141,6 @@ export default function Home() {
 
   const PROOF_TERMINAL = ["INCLUDED_IN_BLOCK", "FINALIZED", "AGGREGATED", "FAILED"];
   const isProofDone = proofStatus !== null && PROOF_TERMINAL.includes(proofStatus);
-  const isProofVerified =
-    (isProofDone && proofStatus !== "FAILED") || proofStatus === "SUBMITTED";
 
   const gameQuery = useQuery({
     ...trpc.game.getGame.queryOptions({ gameId: gameId ?? "" }),
@@ -177,72 +186,185 @@ export default function Home() {
     startGameMutation.mutate();
   }, [startGameMutation]);
 
+  const handlePublishConfirmed = useCallback(() => {
+    setPublishedOnchain(true);
+  }, []);
+
+  const isStartingGame = startGameMutation.isPending;
+  const boardSessionActive = Boolean(gameId) || isStartingGame;
+  const gameOver = gameStatus === "won" || gameStatus === "lost";
+  const proofVariant = getProofUiVariant(proofStatus);
+  const proofUiPending = gameOver && proofVariant === "pending";
+  const proofUiVerified = gameOver && proofVariant === "verified";
+  /** Publish only after ZK pipeline reports FINALIZED / AGGREGATED (matches "Proofs Verified" UI). */
+  const showPublishOnchain = Boolean(gameId) && proofUiVerified;
+  const showLobbyActions =
+    isConnected &&
+    ((!gameId && !isStartingGame) ||
+      (gameOver && !isStartingGame && !proofUiPending));
+
   return (
-    <div className="game-page">
+    <div
+      className={`game-page${proofUiPending && isConnected ? " game-page--proof-pending" : ""}${proofUiVerified && isConnected ? " game-page--publish-ready" : ""}${publishedOnchain && isConnected ? " game-page--published" : ""}`}
+    >
       <div className="game-container">
         <div className="game-header">
           <h1 className="game-title" id="game-title">
-            <span className="title-icon">💣</span>
-            zkMines
-            <span className="title-badge">ZK</span>
+            <span className="title-icon" aria-hidden>
+              💣
+            </span>
+            <span className="title-wordmark">
+              zkMines
+              <span className="title-badge">zk</span>
+            </span>
           </h1>
           <p className="game-subtitle">Cryptographically Verifiable Fairness</p>
         </div>
 
-        <div className="game-controls flex flex-wrap items-center gap-3">
-          {!isConnected && connectors[0] ? (
+        <div
+          className={`game-controls ${isConnected ? "game-controls--connected" : "game-controls--disconnected"}${isConnected && address && !showLobbyActions ? " game-controls--in-session" : ""}`}
+        >
+          {!isConnected && primaryConnector ? (
             <Button
               type="button"
-              onClick={() => connect({ connector: connectors[0] })}
+              onClick={() => connect({ connector: primaryConnector })}
               disabled={connectPending}
-              className="connect-wallet-btn-main new-game-btn"
+              className="connect-wallet-btn-main"
             >
               {connectPending ? "Connecting…" : "Connect Wallet"}
             </Button>
           ) : null}
-          {isConnected && address ? (
-            <span className="text-sm text-muted-foreground font-mono" title={address}>
-              {address.slice(0, 6)}…{address.slice(-4)}
-            </span>
+          {!isConnected && !primaryConnector ? (
+            <p className="text-sm text-[#808080] text-center px-2">No wallet extension detected.</p>
           ) : null}
-          <Button
-            id="new-game-btn"
-            onClick={handleNewGame}
-            disabled={startGameMutation.isPending || !isConnected || !address}
-            className="new-game-btn"
-          >
-            {startGameMutation.isPending ? "Creating Board..." : "New Game"}
-          </Button>
+          {isConnected && address ? (
+            <div
+              className={`wallet-row ${showLobbyActions ? "wallet-row--stack" : "wallet-row--session-only"}`}
+            >
+              <div
+                className={`wallet-pill wallet-pill--display${boardSessionActive ? " wallet-pill--session" : ""}`}
+                title={address}
+              >
+                <span className="wallet-pill-address">
+                  {address.slice(0, 6)}..{address.slice(-4)}
+                </span>
+              </div>
+              {showLobbyActions ? (
+                <>
+                  <Button
+                    id="new-game-btn"
+                    onClick={handleNewGame}
+                    disabled={startGameMutation.isPending || !isConnected || !address}
+                    className="new-game-btn"
+                  >
+                    {startGameMutation.isPending ? "Creating Board..." : "New Game"}
+                  </Button>
+                  {!proofUiVerified ? (
+                    <button
+                      type="button"
+                      className="wallet-disconnect-below"
+                      onClick={() => setDisconnectModalOpen(true)}
+                    >
+                      Disconnect
+                    </button>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
-        <GameStatus
-          gameId={gameId}
-          status={gameStatus}
-          xp={gameStatus === "won" || gameStatus === "lost" ? (xp || runningXP) : runningXP}
-          flagCount={flaggedCells.size}
-          revealedCount={Array.from(revealedCells.values()).filter((v) => v !== MINE_VALUE).length}
-          proofStatus={proofStatus}
-        />
+        {import.meta.env.DEV && merkleRoot && !proofUiPending && !proofUiVerified ? (
+          <div className="merkle-display" id="merkle-root">
+            <span className="merkle-label">Merkle Root</span>
+            <code className="merkle-value">
+              {merkleRoot.slice(0, 10)}…{merkleRoot.slice(-8)}
+            </code>
+          </div>
+        ) : null}
 
-        <GameBoard
-          gameId={gameId}
-          revealedCells={revealedCells}
-          flaggedCells={flaggedCells}
-          gameOver={gameStatus === "won" || gameStatus === "lost"}
-          isVictory={gameStatus === "won"}
-          onCellClick={handleCellClick}
-          onCellRightClick={handleCellRightClick}
-          minePositions={minePositions}
-        />
+        <div
+          className={`board-stage${boardSessionActive && isConnected && !proofUiVerified ? " board-stage--with-pills" : ""}`}
+        >
+          <GameStatus
+            xp={gameStatus === "won" || gameStatus === "lost" ? xp : runningXP}
+            revealedCount={Array.from(revealedCells.values()).filter((v) => v !== MINE_VALUE).length}
+            connected={isConnected && boardSessionActive && !proofUiVerified}
+          />
 
-        {gameId && isProofVerified && (
-          <PublishOnchain gameId={gameId} xp={xp || runningXP} isVictory={isVictoryFinal} />
-        )}
+          <GameBoard
+            gameId={gameId}
+            revealedCells={revealedCells}
+            flaggedCells={flaggedCells}
+            gameOver={gameOver}
+            isVictory={gameStatus === "won"}
+            onCellClick={handleCellClick}
+            onCellRightClick={handleCellRightClick}
+            minePositions={minePositions}
+            isConnected={isConnected}
+            isBoardLoading={isStartingGame}
+            showPostPublishPlaceholder={publishedOnchain}
+          />
 
-        <div className="game-footer">
-          <p>9×9 Grid • 10 Mines • ZK-Proven Fair Play</p>
+          <ProofStatusBar
+            visible={isConnected && gameOver && !proofUiVerified}
+            proofStatus={proofStatus}
+          />
         </div>
+
+        {showPublishOnchain && gameId ? (
+          <PublishOnchain
+            gameId={gameId}
+            xp={gameStatus === "won" || gameStatus === "lost" ? xp : runningXP}
+            isVictory={isVictoryFinal}
+            onPublishConfirmed={handlePublishConfirmed}
+          />
+        ) : null}
+
+        {!proofUiPending && !proofUiVerified ? (
+          <div className="game-footer">
+            <p>9×9 Grid • 10 Mines • ZK Proven Fair Play</p>
+          </div>
+        ) : null}
       </div>
+
+      {disconnectModalOpen ? (
+        <div
+          className="modal-overlay"
+          role="presentation"
+          onClick={() => setDisconnectModalOpen(false)}
+        >
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="disconnect-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="modal-title" id="disconnect-modal-title">
+              Proceed to disconnect wallet?
+            </h2>
+            <p className="modal-body">
+              Caution: you may lose your game progress if you disconnect.
+            </p>
+            <div className="modal-actions modal-actions--spread">
+              <button type="button" className="modal-cancel" onClick={() => setDisconnectModalOpen(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="modal-disconnect-confirm"
+                onClick={() => {
+                  setDisconnectModalOpen(false);
+                  disconnect();
+                }}
+              >
+                Disconnect
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

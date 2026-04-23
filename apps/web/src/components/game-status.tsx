@@ -1,123 +1,31 @@
-import { useState, useEffect, useRef } from "react";
-
 interface GameStatusProps {
-  gameId: string | null;
-  status: "idle" | "playing" | "won" | "lost";
   xp: number;
-  flagCount: number;
   revealedCount: number;
-  proofStatus?: string | null;
+  /** When false, stats row is hidden (disconnected empty state). */
+  connected: boolean;
 }
 
-export default function GameStatus({
-  gameId,
-  status,
-  xp,
-  flagCount,
-  revealedCount,
-  proofStatus,
-}: GameStatusProps) {
-  const [elapsed, setElapsed] = useState(0);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => {
-    if (status === "playing") {
-      setElapsed(0);
-      timerRef.current = setInterval(() => {
-        setElapsed((prev) => prev + 1);
-      }, 1000);
-    } else {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-    }
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [status]);
-
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
-  };
-
-  const minesRemaining = 10 - flagCount;
-
-  const getStatusBadge = () => {
-    switch (status) {
-      case "idle":
-        return { text: "Ready", class: "badge-idle" };
-      case "playing":
-        return { text: "In Progress", class: "badge-playing" };
-      case "won":
-        return { text: "Victory!", class: "badge-won" };
-      case "lost":
-        return { text: "Defeated", class: "badge-lost" };
-    }
-  };
-
-  const getProofBadge = () => {
-    if (!proofStatus) return null;
-    switch (proofStatus) {
-      case "FINALIZED":
-      case "AGGREGATED":
-        return { text: "✅ ZK Proof Verified", class: "proof-verified" };
-      case "SUBMITTED":
-      case "INCLUDED_IN_BLOCK":
-        return { text: "✅ Proof Verified (Optimistic)", class: "proof-verified" };
-      case "FAILED":
-        return { text: "❌ Verification Failed", class: "proof-failed" };
-      default:
-        return { text: "⏳ Verifying zkProof...", class: "proof-pending" };
-    }
-  };
-
-  const badge = getStatusBadge();
-  const proofBadge = getProofBadge();
+export default function GameStatus({ xp, revealedCount, connected }: GameStatusProps) {
+  if (!connected) {
+    return null;
+  }
 
   return (
     <div className="status-bar">
-      <div className="status-row">
-        {/* Mine Counter */}
-        <div className="status-item" id="mine-counter">
-          <span className="status-icon">💣</span>
-          <span className="status-value">{minesRemaining}</span>
+      <div className="stat-pills-row">
+        <div className="stat-pill stat-pill--gold" id="xp-counter">
+          <span className="stat-pill-icon" aria-hidden>
+            ⭐
+          </span>
+          <span className="stat-pill-value">{xp} XP</span>
         </div>
-
-        {/* Status Badge */}
-        <div className={`status-badge ${badge.class}`} id="game-status">
-          {badge.text}
-        </div>
-
-        {/* Timer */}
-        <div className="status-item" id="game-timer">
-          <span className="status-icon">⏱️</span>
-          <span className="status-value font-mono">{formatTime(elapsed)}</span>
+        <div className="stat-pill stat-pill--blue" id="cells-revealed">
+          <span className="stat-pill-icon" aria-hidden>
+            ⛏️
+          </span>
+          <span className="stat-pill-value">{revealedCount}/71</span>
         </div>
       </div>
-
-      <div className="status-row">
-        {/* XP Counter */}
-        <div className="status-item" id="xp-counter">
-          <span className="status-icon">⭐</span>
-          <span className="status-value">{xp} XP</span>
-        </div>
-
-        {/* Cells Revealed */}
-        <div className="status-item" id="cells-revealed">
-          <span className="status-icon">🔍</span>
-          <span className="status-value">{revealedCount}/71</span>
-        </div>
-      </div>
-
-      {/* Proof Status */}
-      {proofBadge && (
-        <div className={`proof-badge ${proofBadge.class}`} id="proof-status">
-          {proofBadge.text}
-        </div>
-      )}
     </div>
   );
 }
