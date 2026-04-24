@@ -15,7 +15,6 @@ import {
 } from "react-router";
 
 import type { Route } from "./+types/root";
-import Header from "./components/header";
 import { ThemeProvider } from "./components/theme-provider";
 import { queryClient } from "./utils/trpc";
 
@@ -56,11 +55,8 @@ export default function App() {
           disableTransitionOnChange
           storageKey="vite-ui-theme"
         >
-          <div className="grid min-h-svh grid-rows-[auto_1fr]">
-            <Header />
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <Outlet />
-            </div>
+          <div className="flex min-h-svh min-w-0 flex-1 flex-col overflow-x-hidden">
+            <Outlet />
           </div>
           <Toaster richColors />
         </ThemeProvider>
@@ -83,7 +79,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
     stack = error.stack;
   }
   return (
-    <main className="pt-16 p-4 container mx-auto">
+    <main className="p-4 container mx-auto">
       <h1>{message}</h1>
       <p>{details}</p>
       {stack && (

@@ -41,10 +41,13 @@ export default function Home() {
   );
 
   const [disconnectModalOpen, setDisconnectModalOpen] = useState(false);
+
+  const openDisconnectModal = useCallback(() => {
+    setDisconnectModalOpen(true);
+  }, []);
   const [publishedOnchain, setPublishedOnchain] = useState(false);
 
   const [gameId, setGameId] = useState<string | null>(null);
-  const [merkleRoot, setMerkleRoot] = useState<string | null>(null);
   const [revealedCells, setRevealedCells] = useState<Map<number, number>>(new Map());
   const [flaggedCells, setFlaggedCells] = useState<Set<number>>(new Set());
   const [gameLog, setGameLog] = useState<GameLogEntry[]>([]);
@@ -63,7 +66,6 @@ export default function Home() {
     },
     onSuccess: (data: GameOut["startGame"]) => {
       setGameId(data.gameId);
-      setMerkleRoot(data.merkleRoot);
       setRevealedCells(new Map());
       setFlaggedCells(new Set());
       setGameLog([]);
@@ -215,7 +217,7 @@ export default function Home() {
             </span>
             <span className="title-wordmark">
               zkMines
-              <span className="title-badge">zk</span>
+              <span className="title-badge">ZK</span>
             </span>
           </h1>
           <p className="game-subtitle">Cryptographically Verifiable Fairness</p>
@@ -241,47 +243,29 @@ export default function Home() {
             <div
               className={`wallet-row ${showLobbyActions ? "wallet-row--stack" : "wallet-row--session-only"}`}
             >
-              <div
+              <button
+                type="button"
                 className={`wallet-pill wallet-pill--display${boardSessionActive ? " wallet-pill--session" : ""}`}
-                title={address}
+                title={`${address} — click to disconnect`}
+                onClick={openDisconnectModal}
               >
                 <span className="wallet-pill-address">
                   {address.slice(0, 6)}..{address.slice(-4)}
                 </span>
-              </div>
+              </button>
               {showLobbyActions ? (
-                <>
-                  <Button
-                    id="new-game-btn"
-                    onClick={handleNewGame}
-                    disabled={startGameMutation.isPending || !isConnected || !address}
-                    className="new-game-btn"
-                  >
-                    {startGameMutation.isPending ? "Creating Board..." : "New Game"}
-                  </Button>
-                  {!proofUiVerified ? (
-                    <button
-                      type="button"
-                      className="wallet-disconnect-below"
-                      onClick={() => setDisconnectModalOpen(true)}
-                    >
-                      Disconnect
-                    </button>
-                  ) : null}
-                </>
+                <Button
+                  id="new-game-btn"
+                  onClick={handleNewGame}
+                  disabled={startGameMutation.isPending || !isConnected || !address}
+                  className="new-game-btn"
+                >
+                  {startGameMutation.isPending ? "Creating Board..." : "New Game"}
+                </Button>
               ) : null}
             </div>
           ) : null}
         </div>
-
-        {import.meta.env.DEV && merkleRoot && !proofUiPending && !proofUiVerified ? (
-          <div className="merkle-display" id="merkle-root">
-            <span className="merkle-label">Merkle Root</span>
-            <code className="merkle-value">
-              {merkleRoot.slice(0, 10)}…{merkleRoot.slice(-8)}
-            </code>
-          </div>
-        ) : null}
 
         <div
           className={`board-stage${boardSessionActive && isConnected && !proofUiVerified ? " board-stage--with-pills" : ""}`}
