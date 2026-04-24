@@ -2,7 +2,7 @@ import { Queue, Worker } from "bullmq";
 import Redis from "ioredis";
 import { env } from "@minesweeper/env/server";
 import prisma from "@minesweeper/db";
-import { queryKurierStatus } from "@minesweeper/proving_system/prove";
+import { syncKurierJobToDatabase } from "./kurierSync";
 
 const connection = new Redis(env.REDIS_URL, {
   maxRetriesPerRequest: null,
@@ -23,7 +23,7 @@ export async function scheduleKurierSync() {
     {}, // no payload needed, runs globally against db
     {
       repeat: {
-        every: 180000, // 3 minutes = 180,000 ms
+        every: 60000, // 1 minute fallback when getGame / worker path misses a beat
       },
       jobId: "kurier-sync-repeater", // Ensure only one repeatable job is registered
     },
@@ -55,49 +55,13 @@ export function initKurierSyncWorker() {
 
       console.log(`[KurierSync Worker] Found ${jobsToSync.length} jobs to sync.`);
 
-      const saveableStatuses = [
-        "FINALIZED",
-        "AGGREGATION_PENDING",
-        "AGGREGATED",
-        "FAILED",
-      ];
-
-      // Query them individually as requested
       for (const verificationJob of jobsToSync) {
         try {
-          const statusResult = await queryKurierStatus(verificationJob.kurierJobId);
-          
-          // Map to uppercase prisma enum representation
-          let prismaStatus = statusResult.verificationStatus.toUpperCase() as any;
-          if (statusResult.verificationStatus === "IncludedInBlock") {
-            prismaStatus = "INCLUDED_IN_BLOCK";
-          } else if (statusResult.verificationStatus === "AggregationPending") {
-            prismaStatus = "AGGREGATION_PENDING";
-          }
-
-          if (saveableStatuses.includes(prismaStatus)) {
-            console.log(
-              `[KurierSync Worker] Job ${verificationJob.kurierJobId} reached saveable state ${prismaStatus}. Updating DB.`
-            );
-            
-            await prisma.verificationJob.update({
-              where: { kurierJobId: verificationJob.kurierJobId },
-              data: {
-                verificationStatus: prismaStatus,
-                txHash: statusResult.txHash,
-                aggregationId: statusResult.aggregationId,
-                aggregationDetails: (statusResult.aggregationDetails as any) ?? undefined,
-              },
-            });
-          } else {
-            console.log(
-              `[KurierSync Worker] Job ${verificationJob.kurierJobId} status is ${prismaStatus} (not finalized yet). Skipping DB update.`
-            );
-          }
+          await syncKurierJobToDatabase(verificationJob.kurierJobId);
         } catch (error) {
           console.error(
             `[KurierSync Worker] Failed to correctly sync job ${verificationJob.kurierJobId}`,
-            error
+            error,
           );
         }
       }

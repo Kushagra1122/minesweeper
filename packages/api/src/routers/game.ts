@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { publicProcedure, router } from "../index";
 import { TRPCError } from "@trpc/server";
@@ -16,6 +15,7 @@ import {
   type GameLogEntry,
 } from "../lib/game";
 import { enqueueProof } from "../lib/proofQueue";
+import { syncKurierJobToDatabase, verificationStatusNeedsKurierPull } from "../lib/kurierSync";
 import { resolveSession } from "../lib/resolveSession";
 import { sessionUuidToGameIdBytes32, signGameResult } from "../lib/signGameResult";
 
@@ -364,7 +364,25 @@ export const gameRouter = router({
       }
 
       const latestProof = session.proofs[0];
-      const proofStatus = latestProof?.verificationJob?.verificationStatus ?? "Queued";
+      const kurierJobId = latestProof?.kurierJobId ?? undefined;
+      let proofStatus =
+        latestProof?.verificationJob?.verificationStatus ?? "Queued";
+
+      if (
+        session.status === "FINISHED" &&
+        kurierJobId &&
+        verificationStatusNeedsKurierPull(proofStatus)
+      ) {
+        await syncKurierJobToDatabase(kurierJobId);
+        const refreshed = await prisma.verificationJob.findUnique({
+          where: { kurierJobId },
+          select: { verificationStatus: true },
+        });
+        if (refreshed?.verificationStatus) {
+          proofStatus = refreshed.verificationStatus;
+        }
+      }
+
       const sessionPlayer = session.sessionPlayers[0];
 
       return {

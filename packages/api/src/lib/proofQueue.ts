@@ -8,6 +8,7 @@ import {
 } from "./proving";
 import prisma from "@minesweeper/db";
 import { CircuitKind } from "@minesweeper/proving_system/type";
+import { syncKurierJobToDatabase } from "./kurierSync";
 import type { GameLogEntry } from "./game";
 import type { cell } from "@minesweeper/proving_system/circuits";
 
@@ -170,6 +171,7 @@ async function processInitBoardProof(
         });
       });
 
+      await syncKurierJobToDatabase(jobId);
     } catch (err) {
       console.error(
         `[Worker] Kurier verification failed for INIT_BOARD ${data.sessionId}:`,
@@ -227,6 +229,8 @@ async function processGameStateProof(
           },
         });
       });
+
+      await syncKurierJobToDatabase(jobId);
     } catch (err) {
       console.error(
         `[Worker] Kurier verification failed for GAME_STATE ${data.sessionId}:`,

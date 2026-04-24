@@ -31,7 +31,7 @@ export function meta({}: Route.MetaArgs) {
 }
 
 export default function Home() {
-  const { address, isConnected } = useAccount();
+  const { address, isConnected, connector } = useAccount();
   const { connect, connectors, isPending: connectPending } = useConnect();
   const { disconnect } = useDisconnect();
 
@@ -56,6 +56,21 @@ export default function Home() {
   const [minePositions, setMinePositions] = useState<number[]>([]);
   const [proofStatus, setProofStatus] = useState<string | null>(null);
   const [isVictoryFinal, setIsVictoryFinal] = useState(false);
+
+  useEffect(() => {
+    if (isConnected) return;
+    setDisconnectModalOpen(false);
+    setGameId(null);
+    setRevealedCells(new Map());
+    setFlaggedCells(new Set());
+    setGameLog([]);
+    setGameStatus("idle");
+    setXp(0);
+    setMinePositions([]);
+    setProofStatus(null);
+    setIsVictoryFinal(false);
+    setPublishedOnchain(false);
+  }, [isConnected]);
 
   const startGameMutation = useMutation({
     mutationFn: () => {
@@ -166,13 +181,14 @@ export default function Home() {
 
   const handleCellClick = useCallback(
     (index: number) => {
-      if (!gameId || gameStatus !== "playing") return;
+      if (!isConnected || !gameId || gameStatus !== "playing") return;
       revealCellMutation.mutate({ gameId, index });
     },
-    [gameId, gameStatus, revealCellMutation],
+    [isConnected, gameId, gameStatus, revealCellMutation],
   );
 
   const handleCellRightClick = useCallback((index: number) => {
+    if (!isConnected) return;
     setFlaggedCells((prev) => {
       const next = new Set(prev);
       if (next.has(index)) {
@@ -182,7 +198,7 @@ export default function Home() {
       }
       return next;
     });
-  }, []);
+  }, [isConnected]);
 
   const handleNewGame = useCallback(() => {
     startGameMutation.mutate();
@@ -198,7 +214,7 @@ export default function Home() {
   const proofVariant = getProofUiVariant(proofStatus);
   const proofUiPending = gameOver && proofVariant === "pending";
   const proofUiVerified = gameOver && proofVariant === "verified";
-  /** Publish only after ZK pipeline reports FINALIZED / AGGREGATED (matches "Proofs Verified" UI). */
+  /** Publish after proof UI is verified (includes INCLUDED_IN_BLOCK; matches server getOnchainPayload). */
   const showPublishOnchain = Boolean(gameId) && proofUiVerified;
   const showLobbyActions =
     isConnected &&
@@ -340,7 +356,8 @@ export default function Home() {
                 className="modal-disconnect-confirm"
                 onClick={() => {
                   setDisconnectModalOpen(false);
-                  disconnect();
+                  if (connector) disconnect({ connector });
+                  else disconnect();
                 }}
               >
                 Disconnect

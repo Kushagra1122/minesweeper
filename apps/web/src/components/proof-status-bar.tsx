@@ -10,9 +10,10 @@ export function getProofUiVariant(proofStatus: string | null | undefined): Proof
     case "QUEUED":
     case "VALID":
     case "SUBMITTED":
-    case "INCLUDED_IN_BLOCK":
     case "AGGREGATION_PENDING":
       return "pending";
+    case "INCLUDED_IN_BLOCK":
+      return "verified";
     case "FINALIZED":
     case "AGGREGATED":
       return "verified";
