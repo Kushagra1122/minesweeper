@@ -12,6 +12,41 @@ interface PublishOnchainProps {
   onPublishConfirmed?: () => void;
 }
 
+function getPublishErrorMessage(err: unknown): string {
+  if (!err || typeof err !== "object") {
+    return "Error: failed updating the score onchain!";
+  }
+
+  const message =
+    "message" in err && typeof err.message === "string"
+      ? err.message.toLowerCase()
+      : "";
+
+  const shortMessage =
+    "shortMessage" in err && typeof err.shortMessage === "string"
+      ? err.shortMessage.toLowerCase()
+      : "";
+
+  const details =
+    "details" in err && typeof err.details === "string"
+      ? err.details.toLowerCase()
+      : "";
+
+  const combined = `${message} ${shortMessage} ${details}`;
+  const isUserRejected =
+    combined.includes("user rejected") ||
+    combined.includes("user denied") ||
+    combined.includes("rejected the request") ||
+    combined.includes("request rejected") ||
+    combined.includes("action_rejected");
+
+  if (isUserRejected) {
+    return "Error: failed updating the score onchain!";
+  }
+
+  return "Error: failed updating the score onchain!";
+}
+
 function PublishOnchainInner({ gameId, xp, isVictory, onPublishConfirmed }: PublishOnchainProps) {
   const { address, isConnected } = useAccount();
   const { connect, connectors, isPending: isConnecting } = useConnect();
@@ -59,8 +94,7 @@ function PublishOnchainInner({ gameId, xp, isVictory, onPublishConfirmed }: Publ
         ],
       });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to get signed payload from server";
-      setError(message);
+      setError(getPublishErrorMessage(err));
     } finally {
       setIsFetchingPayload(false);
     }
@@ -125,9 +159,7 @@ function PublishOnchainInner({ gameId, xp, isVictory, onPublishConfirmed }: Publ
               ? "Waiting for confirmation…"
               : `Publish ${xp} XP onchain${isVictory ? " 🏆" : ""}`}
       </Button>
-      {(error || writeError) && (
-        <p className="onchain-error">{error ?? writeError?.message}</p>
-      )}
+      {(error || writeError) && <p className="onchain-error">{error ?? getPublishErrorMessage(writeError)}</p>}
     </div>
   );
 }

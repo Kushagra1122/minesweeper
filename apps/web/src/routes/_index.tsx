@@ -52,7 +52,7 @@ export default function Home() {
   const [flaggedCells, setFlaggedCells] = useState<Set<number>>(new Set());
   const [gameLog, setGameLog] = useState<GameLogEntry[]>([]);
   const [gameStatus, setGameStatus] = useState<"idle" | "playing" | "won" | "lost">("idle");
-  const [xp, setXp] = useState(0);
+  const [xp, setXp] = useState<number | null>(null);
   const [minePositions, setMinePositions] = useState<number[]>([]);
   const [proofStatus, setProofStatus] = useState<string | null>(null);
   const [isVictoryFinal, setIsVictoryFinal] = useState(false);
@@ -65,7 +65,7 @@ export default function Home() {
     setFlaggedCells(new Set());
     setGameLog([]);
     setGameStatus("idle");
-    setXp(0);
+    setXp(null);
     setMinePositions([]);
     setProofStatus(null);
     setIsVictoryFinal(false);
@@ -85,7 +85,7 @@ export default function Home() {
       setFlaggedCells(new Set());
       setGameLog([]);
       setGameStatus("playing");
-      setXp(0);
+      setXp(null);
       setMinePositions([]);
       setProofStatus(null);
       setIsVictoryFinal(false);
@@ -141,6 +141,7 @@ export default function Home() {
     if (value >= 1 && value <= 8) return sum + value;
     return sum;
   }, 0);
+  const effectiveXp = xp ?? runningXP;
 
   useEffect(() => {
     const safeRevealed = Array.from(revealedCells.values()).filter((v) => v !== MINE_VALUE).length;
@@ -287,7 +288,7 @@ export default function Home() {
           className={`board-stage${boardSessionActive && isConnected && !proofUiVerified ? " board-stage--with-pills" : ""}`}
         >
           <GameStatus
-            xp={gameStatus === "won" || gameStatus === "lost" ? xp : runningXP}
+            xp={effectiveXp}
             revealedCount={Array.from(revealedCells.values()).filter((v) => v !== MINE_VALUE).length}
             connected={isConnected && boardSessionActive && !proofUiVerified}
           />
@@ -303,7 +304,6 @@ export default function Home() {
             minePositions={minePositions}
             isConnected={isConnected}
             isBoardLoading={isStartingGame}
-            showPostPublishPlaceholder={publishedOnchain}
           />
 
           <ProofStatusBar
@@ -315,7 +315,7 @@ export default function Home() {
         {showPublishOnchain && gameId ? (
           <PublishOnchain
             gameId={gameId}
-            xp={gameStatus === "won" || gameStatus === "lost" ? xp : runningXP}
+            xp={effectiveXp}
             isVictory={isVictoryFinal}
             onPublishConfirmed={handlePublishConfirmed}
           />

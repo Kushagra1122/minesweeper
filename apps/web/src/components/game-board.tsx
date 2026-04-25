@@ -32,8 +32,6 @@ interface GameBoardProps {
   isConnected?: boolean;
   /** True while startGame mutation is in flight — blank panel until session is ready. */
   isBoardLoading?: boolean;
-  /** After onchain publish: mockup-style black panel with placeholder copy. */
-  showPostPublishPlaceholder?: boolean;
 }
 
 export default function GameBoard({
@@ -47,7 +45,6 @@ export default function GameBoard({
   minePositions = [],
   isConnected = false,
   isBoardLoading = false,
-  showPostPublishPlaceholder = false,
 }: GameBoardProps) {
   const [pressedCell, setPressedCell] = useState<number | null>(null);
 
@@ -144,22 +141,8 @@ export default function GameBoard({
             id="minesweeper-board"
             aria-busy="true"
             aria-label="Loading game board"
-          />
-        </div>
-      </div>
-    );
-  }
-
-  if (showPostPublishPlaceholder && gameId) {
-    return (
-      <div className="board-shell board-shell--active board-shell--post-publish">
-        <div className="board-container">
-          <div
-            className="board-blank board-blank--post-publish"
-            id="minesweeper-board"
-            aria-label="Result published onchain"
           >
-            <span className="board-post-publish-label">GRID GOES HERE</span>
+            <span className="board-loading-label">Preparing the grid...</span>
           </div>
         </div>
       </div>
