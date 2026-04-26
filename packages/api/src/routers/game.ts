@@ -20,6 +20,58 @@ import { resolveSession } from "../lib/resolveSession";
 import { sessionUuidToGameIdBytes32, signGameResult } from "../lib/signGameResult";
 
 const ethAddressSchema = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
+const REQUIRED_PROOF_CIRCUITS = ["initialize_board", "game_state"] as const;
+const PROOF_STATUS_ORDER = [
+  "QUEUED",
+  "VALID",
+  "SUBMITTED",
+  "INCLUDED_IN_BLOCK",
+  "FINALIZED",
+  "AGGREGATION_PENDING",
+  "AGGREGATED",
+] as const;
+const STATUS_INDEX = new Map(PROOF_STATUS_ORDER.map((s, i) => [s, i]));
+const MIN_PUBLISHABLE_STATUS_INDEX = STATUS_INDEX.get("SUBMITTED")!;
+
+type ProofRow = {
+  createdAt: Date;
+  circuit: { circuitName: string };
+  verificationJob: {
+    optimisticVerify: boolean;
+    verificationStatus: string | null;
+  } | null;
+};
+
+function latestRequiredProofs(proofs: ProofRow[]) {
+  const byCircuit = new Map<string, ProofRow>();
+  for (const proof of proofs) {
+    const circuitName = proof.circuit.circuitName;
+    if (!REQUIRED_PROOF_CIRCUITS.includes(circuitName as any)) continue;
+    if (!byCircuit.has(circuitName)) {
+      byCircuit.set(circuitName, proof);
+    }
+  }
+  return REQUIRED_PROOF_CIRCUITS.map((name) => byCircuit.get(name) ?? null);
+}
+
+function getCombinedSessionProofStatus(proofs: ProofRow[]): string {
+  const requiredProofs = latestRequiredProofs(proofs);
+  if (requiredProofs.some((p) => !p)) return "QUEUED";
+
+  const jobs = requiredProofs.map((p) => p!.verificationJob);
+  if (jobs.some((j) => !j)) return "QUEUED";
+  if (jobs.some((j) => !j!.optimisticVerify || j!.verificationStatus === "FAILED")) return "FAILED";
+
+  const statuses = jobs.map((j) => (j!.verificationStatus ?? "QUEUED").toUpperCase());
+  const minIndex = Math.min(
+    ...statuses.map((s) => STATUS_INDEX.get(s as (typeof PROOF_STATUS_ORDER)[number]) ?? -1),
+  );
+
+  if (minIndex >= MIN_PUBLISHABLE_STATUS_INDEX) {
+    return statuses[statuses.findIndex((s) => (STATUS_INDEX.get(s as any) ?? -1) === minIndex)] ?? "SUBMITTED";
+  }
+  return "QUEUED";
+}
 
 async function loadSingleSessionPlayer(sessionId: string) {
   const rows = await prisma.sessionPlayer.findMany({
@@ -352,9 +404,8 @@ export const gameRouter = router({
           minesweeperSession: true,
           sessionPlayers: { take: 1 },
           proofs: {
-            include: { verificationJob: true },
+            include: { verificationJob: true, circuit: { select: { circuitName: true } } },
             orderBy: { createdAt: "desc" },
-            take: 1,
           },
         },
       });
@@ -363,23 +414,34 @@ export const gameRouter = router({
         throw new TRPCError({ code: "NOT_FOUND", message: "Game not found" });
       }
 
-      const latestProof = session.proofs[0];
-      const kurierJobId = latestProof?.kurierJobId ?? undefined;
-      let proofStatus =
-        latestProof?.verificationJob?.verificationStatus ?? "Queued";
+      let proofStatus = getCombinedSessionProofStatus(session.proofs as ProofRow[]);
 
-      if (
-        session.status === "FINISHED" &&
-        kurierJobId &&
-        verificationStatusNeedsKurierPull(proofStatus)
-      ) {
-        await syncKurierJobToDatabase(kurierJobId);
-        const refreshed = await prisma.verificationJob.findUnique({
-          where: { kurierJobId },
-          select: { verificationStatus: true },
-        });
-        if (refreshed?.verificationStatus) {
-          proofStatus = refreshed.verificationStatus;
+      if (session.status === "FINISHED") {
+        const proofIdsToRefresh = Array.from(
+          new Set(
+            session.proofs
+              .filter((proof) => verificationStatusNeedsKurierPull(proof.verificationJob?.verificationStatus))
+              .map((proof) => proof.kurierJobId)
+              .filter((id): id is string => Boolean(id)),
+          ),
+        );
+
+        for (const kurierJobId of proofIdsToRefresh) {
+          await syncKurierJobToDatabase(kurierJobId);
+        }
+
+        if (proofIdsToRefresh.length > 0) {
+          const refreshedProofs = await prisma.proof.findMany({
+            where: { sessionId: session.id },
+            include: {
+              circuit: { select: { circuitName: true } },
+              verificationJob: {
+                select: { optimisticVerify: true, verificationStatus: true },
+              },
+            },
+            orderBy: { createdAt: "desc" },
+          });
+          proofStatus = getCombinedSessionProofStatus(refreshedProofs as ProofRow[]);
         }
       }
 
@@ -424,9 +486,11 @@ export const gameRouter = router({
         include: {
           minesweeperSession: true,
           proofs: {
-            include: { verificationJob: true },
+            include: {
+              verificationJob: true,
+              circuit: { select: { circuitName: true } },
+            },
             orderBy: { createdAt: "desc" },
-            take: 1,
           },
         },
       });
@@ -441,19 +505,13 @@ export const gameRouter = router({
         });
       }
 
-      const latestProof = session.proofs[0];
-      const verificationStatus = latestProof?.verificationJob?.verificationStatus;
-      const acceptedStatuses = [
-        "SUBMITTED",
-        "INCLUDED_IN_BLOCK",
-        "FINALIZED",
-        "AGGREGATION_PENDING",
-        "AGGREGATED",
-      ];
-      if (!verificationStatus || !acceptedStatuses.includes(verificationStatus)) {
+      const combinedProofStatus = getCombinedSessionProofStatus(session.proofs as ProofRow[]);
+      const combinedStatusIndex =
+        STATUS_INDEX.get(combinedProofStatus as (typeof PROOF_STATUS_ORDER)[number]) ?? -1;
+      if (combinedStatusIndex < MIN_PUBLISHABLE_STATUS_INDEX) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "ZK proof has not been verified on-chain yet",
+          message: "Both proofs are not yet optimistic-verified and submitted",
         });
       }
 

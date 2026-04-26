@@ -56,5 +56,5 @@ export function verificationStatusNeedsKurierPull(
   status: string | null | undefined,
 ): boolean {
   if (status == null) return true;
-  return !["INCLUDED_IN_BLOCK", "FINALIZED", "AGGREGATED", "FAILED"].includes(status);
+  return !["FINALIZED", "AGGREGATED", "FAILED"].includes(status);
 }
