@@ -172,7 +172,13 @@ export default function Home() {
     if (row.proofStatus && row.proofStatus !== proofStatus) {
       setProofStatus(row.proofStatus);
     }
-    if ((gameStatus === "won" || gameStatus === "lost") && typeof row.xp === "number") {
+    // SessionPlayer.xp stays 0 until resolveSession (endGame). Syncing from getGame
+    // while status is not FINISHED would flash "0 XP" and block runningXP via ??.
+    if (
+      (gameStatus === "won" || gameStatus === "lost") &&
+      row.status === "FINISHED" &&
+      typeof row.xp === "number"
+    ) {
       setXp(row.xp);
     }
     if ((gameStatus === "won" || gameStatus === "lost") && typeof row.isVictory === "boolean") {
